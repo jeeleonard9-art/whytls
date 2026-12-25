@@ -1,15 +1,44 @@
-# whytls
+<div align="center">
 
-[![PyPI version](https://img.shields.io/pypi/v/whytls.svg)](https://pypi.org/project/whytls/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/jeeleonard9-art/whytls/blob/main/LICENSE)
-[![Python versions](https://img.shields.io/pypi/pyversions/whytls.svg)](https://pypi.org/project/whytls/)
-[![CI](https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml/badge.svg)](https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml)
+<img src="./docs/assets/whytls-hero.svg" alt="whytls" width="100%" />
 
-Read-only CLI that explains why the same HTTPS URL works in your browser but fails in curl, git, pip, and Node — comparing proxy decisions, NO_PROXY rules, and CA trust stores side by side.
+<p>
+  <a href="https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml"><img src="https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/jeeleonard9-art/whytls/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white" alt="Python 3.9+" /></a>
+  <a href="https://github.com/jeeleonard9-art/whytls/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Platforms: Windows, Linux, macOS" />
+  <img src="https://img.shields.io/badge/Mode-Read--Only%20%C2%B7%20Zero%20Telemetry-2ea44f" alt="Mode: Read-Only, Zero Telemetry" />
+</p>
 
-## The problem
+<h3>Works in your browser. Fails in <code>curl</code>, <code>git</code>, <code>pip</code>, and Node?</h3>
 
-A page loads in Chrome or Edge, but the same host fails from the command line:
+<p>
+  <b>whytls</b> is a read-only CLI that explains why the same HTTPS URL works in your browser but fails in curl, git, pip, and Node —<br />
+  comparing proxy decisions, <code>NO_PROXY</code> rules, and CA trust stores side by side.
+</p>
+
+<p>
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#why-whytls">Why whytls</a> ·
+  <a href="#live-demo">Live Demo</a> ·
+  <a href="#support-matrix">Support Matrix</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+</div>
+
+<div align="center">
+
+<img src="./docs/assets/whytls-demo.svg" alt="whytls terminal demo" width="90%" />
+
+  <em>Same <code>NO_PROXY='*'</code>, different decisions: <code>node/npm</code> routes via proxy while <code>curl</code>, <code>git</code>, and <code>python/requests</code> go direct — with credentials automatically redacted.</em>
+
+</div>
+
+## Why whytls
+
+The page loads in Chrome or Edge. The same host fails on the command line:
 
 ```text
 # pip / Python
@@ -23,64 +52,43 @@ fatal: unable to access 'https://github.com/...': SSL certificate problem: unabl
 
 # Node.js / npm
 npm error code UNABLE_TO_GET_ISSUER_CERT_LOCALLY
-npm error errno UNABLE_TO_GET_ISSUER_CERT_LOCALLY
 ```
 
-Other common variants include `self-signed certificate in certificate chain`, `curl: (56) CONNECT tunnel failed`, and timeouts that only affect some tools. The cause is rarely the URL itself. It is usually spread across several configuration sources that each client reads differently:
+curl works, npm fails. The URL is rarely the problem. The cause is spread across configuration sources that each client reads differently:
 
-- Browsers follow the **system proxy** (Windows WinINET, macOS system proxy, GNOME settings) or a PAC file. Most CLI tools only read `HTTPS_PROXY` / `https_proxy`, or their own config files.
-- `NO_PROXY` is parsed differently by curl/Git (libcurl), Python (`urllib`/requests) and npm. The same rule can mean "bypass" for one client and "use the proxy" for another.
-- TLS-inspecting proxies re-sign connections with a corporate root that IT installs in the **OS trust store**. Python/pip typically trust **certifi**, and Node.js trusts its **built-in Mozilla bundle**, neither of which contains that root by default.
-- Workarounds such as `NODE_TLS_REJECT_UNAUTHORIZED=0`, npm `strict-ssl=false`, Git `http.sslVerify=false` or pip `trusted-host` disable verification silently.
+- **Proxy source.** Browsers follow the system proxy (Windows WinINET, macOS system proxy, GNOME settings) or a PAC file. Most CLI tools only read `HTTPS_PROXY` / `https_proxy`, or their own config files.
+- **`NO_PROXY` rules.** curl/Git (libcurl), Python (`urllib`/requests), and npm parse `NO_PROXY` differently. The same rule can mean "bypass" for one client and "use the proxy" for another.
+- **CA trust stores.** TLS-inspecting proxies re-sign connections with a corporate root that IT installs in the OS trust store. Python/pip typically trust certifi, and Node.js trusts its built-in Mozilla bundle, neither of which contains that root by default.
+- **Silent workarounds.** `NODE_TLS_REJECT_UNAUTHORIZED=0`, npm `strict-ssl=false`, Git `http.sslVerify=false`, and pip `trusted-host` disable verification without making it obvious.
 
-`whytls` collects these inputs and shows them side by side in one report.
+| Scenario | What goes wrong | What whytls shows |
+| --- | --- | --- |
+| **Corporate TLS inspection** (Zscaler, Netskope, ...) | The browser trusts the corporate root from the OS store; `pip install` and `npm install` fail with `unable to get local issuer certificate`. | Which trust source each runtime uses, a read-only TLS handshake, a per-runtime verdict for the presented chain, and settings that turn verification off. |
+| **Split-tunnel VPN and divergent `NO_PROXY`** | `NO_PROXY` is `*`, a bare domain, a leading-dot suffix, a CIDR, or a `host:port` rule; curl and Git go direct while npm uses the proxy, or the reverse. | Each client's proxy/direct decision for the URL, and which clients disagree, with `--offline` and no network connection. |
+| **Windows system proxy vs. CLI environment** | The browser uses the WinINET proxy (often set by a local proxy client); PowerShell, Git Bash, or WSL have no `HTTPS_PROXY`, or a stale one pointing at a loopback port. | WinINET settings read read-only, compared with environment variables and Git/npm/pip configuration, flagging mismatches, OS-only proxies, PAC configuration, and unreachable loopback proxies (for example WSL2 NAT mode or containers). |
 
-## Typical scenarios
-
-### 1. Corporate TLS inspection proxy
-
-Your laptop is behind Zscaler, Netskope or a similar inspecting proxy. The browser trusts the corporate root from the OS store, but `pip install` and `npm install` fail with `unable to get local issuer certificate`. `whytls` lists which trust source each runtime uses, performs a read-only TLS handshake with the target, and shows a per-runtime verdict for the certificate chain that was actually presented. It also flags settings that turn verification off.
-
-### 2. Split-tunnel VPN and divergent `NO_PROXY` rules
-
-`HTTPS_PROXY` points at a local or corporate proxy and `NO_PROXY` is set to `*`, a bare domain, a leading-dot suffix, a CIDR or a `host:port` rule. curl and Git may go direct while npm still uses the proxy, or the reverse. `whytls <url> --offline` evaluates the target against each client's `NO_PROXY` semantics and reports which clients disagree, without opening a network connection.
-
-### 3. Windows system proxy or local proxy client vs. CLI environment variables
-
-On Windows, the browser uses the WinINET proxy configured in Internet Options (often set by a local proxy client), while PowerShell, Git Bash or WSL sessions have no `HTTPS_PROXY`, or have a stale one pointing at a loopback port. `whytls` reads the WinINET settings read-only, compares them with environment variables and Git/npm/pip configuration, and flags mismatches, OS-only proxies, PAC configuration and loopback proxies that are unreachable from another network namespace (for example WSL2 NAT mode or containers).
-
-## Read-Only & Privacy Guarantee
-
-- **Strictly read-only.** `whytls` never modifies configuration files, environment variables, registry keys or certificate stores. It only reads them. Windows registry access is read-only, and helper commands it runs (such as `git config --list --show-origin` and `scutil --proxy`) are read-only queries.
-- **Zero configuration mutation.** `whytls` diagnoses; it does not "fix". It never writes proxy settings, CA bundles or shell profiles.
-- **Zero telemetry.** Nothing is uploaded. Unless `--offline` is used, the only network activity is a TLS handshake with the target URL you name, either directly or tunnelled through the configured HTTPS proxy with HTTP `CONNECT`. No HTTP request is sent to the target.
-- **Redacted by default.** Credentials in proxy URLs (`user:pass@`), `Bearer`/`Basic` tokens, `Authorization` / `Proxy-Authorization` headers, API keys and common token formats are masked as `***` in text output, `--json` output and error messages, including internal errors.
-
-Review any report before sharing it publicly; hostnames and file paths are part of the diagnosis and are not masked.
-
-## Installation
+## Quick Start
 
 Requires Python 3.9 or later. Runtime dependencies: `cryptography` and `certifi`.
 
-```bash
-pip install whytls
-```
-
-Or run it without installing:
+Install v0.1.0 from source on GitHub:
 
 ```bash
-uvx whytls https://example.com
+pip install git+https://github.com/jeeleonard9-art/whytls.git@v0.1.0
 ```
 
-> Note: at the time of writing, `whytls` is not yet published on PyPI. Until the first release, install from source:
->
-> ```bash
-> git clone https://github.com/jeeleonard9-art/whytls.git
-> cd whytls
-> pip install .
-> ```
+> [!NOTE]
+> whytls is not yet published on PyPI. This command installs the `v0.1.0` tag directly from the GitHub repository.
 
-## Usage
+Three core commands:
+
+```bash
+whytls https://example.com         # scan configuration and run a read-only TLS handshake
+whytls --offline                   # inspect local proxy/CA configuration, no network sockets
+whytls https://example.com --json  # same diagnosis as a stable JSON document
+```
+
+### CLI reference
 
 ```text
 whytls [URL] [--offline] [--json] [--timeout SECONDS] [--no-color] [--version]
@@ -101,11 +109,124 @@ If no `URL` is given, `whytls` performs a local scan and does not touch the netw
 
 Exit codes: `0` diagnostics completed, `2` invalid arguments, `1` unexpected internal error, `130` interrupted.
 
-### Basic check
+## Live Demo
+
+### Clients disagreeing on `NO_PROXY`
+
+Real output on Linux with `HTTPS_PROXY` set (credentials redacted by whytls) and `NO_PROXY='*'`. The excerpt below runs from the top of the report through the divergence result; the CA store section follows in the full report.
 
 ```bash
-whytls https://example.com
+HTTPS_PROXY='http://alice:***@proxy.corp.example:8080' NO_PROXY='*' \
+  whytls https://api.corp.example --offline --no-color
 ```
+
+```text
+whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
+Target: https://api.corp.example    Mode: offline (no network access)    Platform: Linux
+
+== Summary ==
+  * 2 proxy setting(s) discovered; 0 conflict/pitfall warning(s).
+  * Clients DISAGREE on routing: proxy=[node/npm] direct=[curl, git, python/requests].
+  * TLS handshake skipped: --offline mode (no network sockets opened).
+
+== Proxy Sources & Conflicts ==
++--------+-------------+----------+----------------------------------------+-------------+
+| Source | Setting     | Kind     | Value                                  | Origin      |
++--------+-------------+----------+----------------------------------------+-------------+
+| env    | HTTPS_PROXY | proxy    | http://***:***@proxy.corp.example:8080 | environment |
+| env    | NO_PROXY    | no_proxy | *                                      | environment |
++--------+-------------+----------+----------------------------------------+-------------+
+  No proxy conflicts detected.
+  note: Linux desktop proxy: gsettings not installed; using environment only
+
+== Client Routing & NO_PROXY Decisions ==
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+| Client          | Decision | Proxy from  | NO_PROXY from | Matched rule | Why                                        |
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+| curl            | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so curl bypasses the proxy  |
+| git             | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so git bypasses the proxy   |
+| python/requests | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so python/requests bypasses |
+|                 |          |             |               |              | the proxy                                  |
+| node/npm        | proxy    | https_proxy | NO_PROXY      | -            | proxy                                      |
+|                 |          |             |               |              | http://***:***@proxy.corp.example:8080     |
+|                 |          |             |               |              | from https_proxy is used; NO_PROXY (*)     |
+|                 |          |             |               |              | does not match host api.corp.example under |
+|                 |          |             |               |              | node/npm rules                             |
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+  DIVERGENCE: clients disagree for this URL.
+    via proxy: node/npm
+    direct:    curl, git, python/requests
+```
+
+curl, Git, and python/requests treat `*` as "bypass everything"; node/npm does not, so it still uses the proxy. The proxy credentials appear as `***:***`.
+
+<details>
+<summary>Full output of the <code>NO_PROXY='*'</code> divergence run</summary>
+
+```text
+whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
+Target: https://api.corp.example    Mode: offline (no network access)    Platform: Linux
+
+== Summary ==
+  * 2 proxy setting(s) discovered; 0 conflict/pitfall warning(s).
+  * Clients DISAGREE on routing: proxy=[node/npm] direct=[curl, git, python/requests].
+  * TLS handshake skipped: --offline mode (no network sockets opened).
+
+== Proxy Sources & Conflicts ==
++--------+-------------+----------+----------------------------------------+-------------+
+| Source | Setting     | Kind     | Value                                  | Origin      |
++--------+-------------+----------+----------------------------------------+-------------+
+| env    | HTTPS_PROXY | proxy    | http://***:***@proxy.corp.example:8080 | environment |
+| env    | NO_PROXY    | no_proxy | *                                      | environment |
++--------+-------------+----------+----------------------------------------+-------------+
+  No proxy conflicts detected.
+  note: Linux desktop proxy: gsettings not installed; using environment only
+
+== Client Routing & NO_PROXY Decisions ==
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+| Client          | Decision | Proxy from  | NO_PROXY from | Matched rule | Why                                        |
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+| curl            | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so curl bypasses the proxy  |
+| git             | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so git bypasses the proxy   |
+| python/requests | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
+|                 |          |             |               |              | from NO_PROXY, so python/requests bypasses |
+|                 |          |             |               |              | the proxy                                  |
+| node/npm        | proxy    | https_proxy | NO_PROXY      | -            | proxy                                      |
+|                 |          |             |               |              | http://***:***@proxy.corp.example:8080     |
+|                 |          |             |               |              | from https_proxy is used; NO_PROXY (*)     |
+|                 |          |             |               |              | does not match host api.corp.example under |
+|                 |          |             |               |              | node/npm rules                             |
++-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
+  DIVERGENCE: clients disagree for this URL.
+    via proxy: node/npm
+    direct:    curl, git, python/requests
+
+== Runtime CA Stores & Security Warnings ==
++------------+--------------------------+------------------------------------------------------------------------------+
+| Runtime    | Trust source             | Details                                                                      |
++------------+--------------------------+------------------------------------------------------------------------------+
+| system     | OpenSSL default paths    | /etc/ssl/certs/ca-certificates.crt (148 certs)                               |
+| python/pip | requests bundle: certifi | /tmp/whytls-venv/lib/python3.13/site-packages/certifi/cacert.pem (113 certs) |
+| node/npm   | built-in + extras        | Mozilla CA bundle compiled into Node.js                                      |
+| git        | Git TLS settings         | backend=openssl (default for Linux)                                          |
++------------+--------------------------+------------------------------------------------------------------------------+
+  No CA/TLS security warnings.
+
+== TLS Handshake & Trust Matrix ==
+  Skipped: --offline mode (no network sockets opened)
+
+whytls is read-only: it never modifies configuration and sends no telemetry.
+```
+
+</details>
+
+<details>
+<summary>Full output: <code>whytls https://example.com</code> (Linux)</summary>
 
 ```text
 whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
@@ -179,9 +300,10 @@ Target: https://example.com    Mode: online    Platform: Linux
 whytls is read-only: it never modifies configuration and sends no telemetry.
 ```
 
-### Real Windows output (GitHub Actions `windows-latest`)
+</details>
 
-The following is the real output of `whytls https://example.com --no-color` captured on the GitHub Actions `windows-latest` runner (Python 3.12) and saved as the `whytls-windows-example-output` artifact. Line endings were normalized from CRLF to LF.
+<details>
+<summary>Real Windows output: <code>whytls https://example.com --no-color</code> (GitHub Actions <code>windows-latest</code>, Python 3.12)</summary>
 
 ```text
 whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
@@ -258,11 +380,10 @@ Target: https://example.com    Mode: online    Platform: Windows
 whytls is read-only: it never modifies configuration and sends no telemetry.
 ```
 
-### Machine-readable JSON
+</details>
 
-```bash
-whytls https://example.com --json
-```
+<details>
+<summary>Full JSON output: <code>whytls https://example.com --json</code></summary>
 
 ```json
 {
@@ -543,12 +664,10 @@ whytls https://example.com --json
 }
 ```
 
-### Offline inspection
+</details>
 
-```bash
-whytls --offline
-whytls https://intranet.corp.example --offline
-```
+<details>
+<summary>Full output: <code>whytls --offline</code></summary>
 
 ```text
 whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
@@ -584,71 +703,11 @@ Target: (none)    Mode: offline (no network access)    Platform: Linux
 whytls is read-only: it never modifies configuration and sends no telemetry.
 ```
 
-### Clients disagreeing on `NO_PROXY`
+</details>
 
-```bash
-HTTPS_PROXY='http://alice:***@proxy.corp.example:8080' NO_PROXY='*' \
-  whytls https://api.corp.example --offline --no-color
-```
+The Windows output was captured on the GitHub Actions `windows-latest` runner and saved as the `whytls-windows-example-output` artifact. Line endings were normalized from CRLF to LF.
 
-```text
-whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
-Target: https://api.corp.example    Mode: offline (no network access)    Platform: Linux
-
-== Summary ==
-  * 2 proxy setting(s) discovered; 0 conflict/pitfall warning(s).
-  * Clients DISAGREE on routing: proxy=[node/npm] direct=[curl, git, python/requests].
-  * TLS handshake skipped: --offline mode (no network sockets opened).
-
-== Proxy Sources & Conflicts ==
-+--------+-------------+----------+----------------------------------------+-------------+
-| Source | Setting     | Kind     | Value                                  | Origin      |
-+--------+-------------+----------+----------------------------------------+-------------+
-| env    | HTTPS_PROXY | proxy    | http://***:***@proxy.corp.example:8080 | environment |
-| env    | NO_PROXY    | no_proxy | *                                      | environment |
-+--------+-------------+----------+----------------------------------------+-------------+
-  No proxy conflicts detected.
-  note: Linux desktop proxy: gsettings not installed; using environment only
-
-== Client Routing & NO_PROXY Decisions ==
-+-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
-| Client          | Decision | Proxy from  | NO_PROXY from | Matched rule | Why                                        |
-+-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
-| curl            | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
-|                 |          |             |               |              | from NO_PROXY, so curl bypasses the proxy  |
-| git             | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
-|                 |          |             |               |              | from NO_PROXY, so git bypasses the proxy   |
-| python/requests | direct   | HTTPS_PROXY | NO_PROXY      | *            | api.corp.example matches NO_PROXY rule '*' |
-|                 |          |             |               |              | from NO_PROXY, so python/requests bypasses |
-|                 |          |             |               |              | the proxy                                  |
-| node/npm        | proxy    | https_proxy | NO_PROXY      | -            | proxy                                      |
-|                 |          |             |               |              | http://***:***@proxy.corp.example:8080     |
-|                 |          |             |               |              | from https_proxy is used; NO_PROXY (*)     |
-|                 |          |             |               |              | does not match host api.corp.example under |
-|                 |          |             |               |              | node/npm rules                             |
-+-----------------+----------+-------------+---------------+--------------+--------------------------------------------+
-  DIVERGENCE: clients disagree for this URL.
-    via proxy: node/npm
-    direct:    curl, git, python/requests
-
-== Runtime CA Stores & Security Warnings ==
-+------------+--------------------------+------------------------------------------------------------------------------+
-| Runtime    | Trust source             | Details                                                                      |
-+------------+--------------------------+------------------------------------------------------------------------------+
-| system     | OpenSSL default paths    | /etc/ssl/certs/ca-certificates.crt (148 certs)                               |
-| python/pip | requests bundle: certifi | /tmp/whytls-venv/lib/python3.13/site-packages/certifi/cacert.pem (113 certs) |
-| node/npm   | built-in + extras        | Mozilla CA bundle compiled into Node.js                                      |
-| git        | Git TLS settings         | backend=openssl (default for Linux)                                          |
-+------------+--------------------------+------------------------------------------------------------------------------+
-  No CA/TLS security warnings.
-
-== TLS Handshake & Trust Matrix ==
-  Skipped: --offline mode (no network sockets opened)
-
-whytls is read-only: it never modifies configuration and sends no telemetry.
-```
-
-## Multi-client support matrix
+## Support Matrix
 
 Legend: **Yes** = inspected or evaluated by `whytls`; **Partial** = read for comparison, but the client's own decision logic is not fully modelled; **No** = not covered; **N/A** = not applicable.
 
@@ -660,9 +719,7 @@ Legend: **Yes** = inspected or evaluated by `whytls`; **Partial** = read for com
 | pip / Python | Yes (environment + pip `proxy` / `PIP_PROXY`) | Yes (Python `urllib`/requests semantics) | Yes (certifi, `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, pip `cert`) | Yes (`python/requests` and `python/ssl`) |
 | Node.js / npm | Yes (environment + npm `proxy` / `https-proxy`) | Yes (npm semantics) | Yes (built-in Mozilla bundle, `NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, npm `cafile`) | Yes (Node built-in bundle, approximated by certifi) |
 
-The per-client `NO_PROXY` differences that `whytls` models (for example `*`, CIDR rules, `host:port` rules and case sensitivity) are documented in the repository README's client support matrix.
-
-## How it compares
+### How whytls compares
 
 The comparison below is based on each project's public README (and, for Network Doctor, its technical reference) as read on 2026-12-25. Where a capability is not described in those sources, the cell says "Not documented" rather than "No".
 
@@ -683,6 +740,18 @@ These tools address different needs. `proxydoc` goes deeper on TUN/routing and t
 Notes:
 - Another repository, [TrustDec/proxydoc](https://github.com/TrustDec/proxydoc), is also named `proxydoc`. It is a Rust tool whose README describes proxy diagnostics, latency tests and proxy management, including auto-repair and turning proxies on or off across tools. The table above refers to `mmmmiss/proxydoc`.
 - `ns-toconnor/ssl-configure-script` (singular) is a separate Netskope-oriented project and was not used for this table.
+
+## Privacy
+
+> [!IMPORTANT]
+> **Read-Only & Privacy Guarantee**
+>
+> - **Strictly read-only.** `whytls` never modifies configuration files, environment variables, registry keys or certificate stores. It only reads them. Windows registry access is read-only, and helper commands it runs (such as `git config --list --show-origin` and `scutil --proxy`) are read-only queries.
+> - **Zero configuration mutation.** `whytls` diagnoses; it does not "fix". It never writes proxy settings, CA bundles or shell profiles.
+> - **Zero telemetry, zero uploads.** Nothing is uploaded. Unless `--offline` is used, the only network activity is a TLS handshake with the target URL you name, either directly or tunnelled through the configured HTTPS proxy with HTTP `CONNECT`. No HTTP request is sent to the target.
+> - **Automatic credential redaction.** Credentials in proxy URLs (`user:pass@`), `Bearer`/`Basic` tokens, `Authorization` / `Proxy-Authorization` headers, API keys and common token formats are masked as `***` in text output, `--json` output and error messages, including internal errors.
+
+Review any report before sharing it publicly; hostnames and file paths are part of the diagnosis and are not masked.
 
 ## Roadmap
 
@@ -705,6 +774,18 @@ Planned; subject to change based on real user reports.
 - Cross-platform behaviour verified on Windows, macOS and Linux in CI.
 - Compatibility policy for future schema changes.
 
+## Development & Verification
+
+```bash
+git clone https://github.com/jeeleonard9-art/whytls.git
+cd whytls
+pip install -e ".[dev]"
+pytest -v
+```
+
+- **Tests:** 710 tests collected; 710 passed on Linux.
+- **CI:** GitHub Actions runs the test suite and a CLI smoke test (`whytls --offline --json`) on `windows-latest`, `ubuntu-latest`, and `macos-latest` with Python 3.9, 3.11, and 3.12.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. When reporting a proxy or TLS problem, please include:
@@ -713,15 +794,6 @@ Bug reports and pull requests are welcome. When reporting a proxy or TLS problem
 - the command you ran;
 - the output of `whytls <url> --json --offline` (redacted by default, but please review it);
 - the exact error message from the failing tool.
-
-Development setup:
-
-```bash
-git clone https://github.com/jeeleonard9-art/whytls.git
-cd whytls
-pip install -e ".[dev]"
-pytest -v
-```
 
 ## License
 

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" role="img" aria-labelledby="demo-title demo-desc">
+  <title id="demo-title">whytls https://pypi.org</title>
+  <desc id="demo-desc">Terminal demo of whytls showing client routing divergence and CA trust store differences, with proxy credentials redacted.</desc>
+  <defs>
+    <clipPath id="win">
+      <rect x="1" y="1" width="998" height="518" rx="12"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#win)">
+    <rect width="1000" height="520" fill="#0D1117"/>
+    <rect width="1000" height="42" fill="#161B22"/>
+    <line x1="0" y1="42.5" x2="1000" y2="42.5" stroke="#30363D" stroke-width="1"/>
+    <circle cx="22" cy="21" r="6" fill="#FF5F57"/>
+    <circle cx="42" cy="21" r="6" fill="#FEBC2E"/>
+    <circle cx="62" cy="21" r="6" fill="#28C840"/>
+    <text x="500" y="25.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8B949E">whytls &#8212; powershell / terminal</text>
+    <g transform="translate(884 11)">
+      <rect x="0.5" y="0.5" width="91" height="20" rx="10" fill="#238636" fill-opacity="0.16" stroke="#3FB950" stroke-opacity="0.45"/>
+      <circle cx="13" cy="10.5" r="3" fill="#3FB950"/>
+      <text x="22" y="14.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="600" letter-spacing="0.6" fill="#7EE787">READ-ONLY</text>
+    </g>
+  </g>
+  <g font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="12" fill="#C9D1D9" xml:space="preserve">
+    <line x1="24" y1="201.2" x2="860" y2="201.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="215.2" x2="860" y2="215.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="229.2" x2="860" y2="229.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="243.2" x2="860" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="201.2" x2="24" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="96" y1="201.2" x2="96" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="208" y1="201.2" x2="208" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="304" y1="201.2" x2="304" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="592" y1="201.2" x2="592" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="860" y1="201.2" x2="860" y2="243.2" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="273.3" x2="976" y2="273.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="287.3" x2="976" y2="287.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="301.3" x2="976" y2="301.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="315.3" x2="976" y2="315.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="329.3" x2="976" y2="329.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="343.3" x2="976" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="273.3" x2="24" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="176" y1="273.3" x2="176" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="272" y1="273.3" x2="272" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="392" y1="273.3" x2="392" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="520" y1="273.3" x2="520" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="640" y1="273.3" x2="640" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="976" y1="273.3" x2="976" y2="343.3" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="414.0" x2="976" y2="414.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="428.0" x2="976" y2="428.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="442.0" x2="976" y2="442.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="456.0" x2="976" y2="456.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="470.0" x2="976" y2="470.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="484.0" x2="976" y2="484.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="24" y1="414.0" x2="24" y2="484.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="136" y1="414.0" x2="136" y2="484.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="456" y1="414.0" x2="456" y2="484.0" stroke="#3D444D" stroke-width="1"/>
+    <line x1="976" y1="414.0" x2="976" y2="484.0" stroke="#3D444D" stroke-width="1"/>
+    <text x="24" y="58.0" fill="#3FB950" font-weight="700">$</text>
+    <text x="40" y="58.0" fill="#E6EDF3">whytls https://pypi.org --offline</text>
+    <text x="24" y="86.0" fill="#E6EDF3" font-weight="700">whytls 0.1.0</text>
+    <text x="112" y="86.0" fill="#8B949E">- read-only HTTPS proxy / NO_PROXY / CA diagnostics</text>
+    <text x="24" y="100.0" fill="#8B949E">Target:</text>
+    <text x="78" y="100.0" fill="#C9D1D9">https://pypi.org</text>
+    <text x="226" y="100.0" fill="#8B949E">Mode:</text>
+    <text x="272" y="100.0" fill="#C9D1D9">offline (no network access)</text>
+    <text x="506" y="100.0" fill="#8B949E">Platform:</text>
+    <text x="578" y="100.0" fill="#C9D1D9">Windows</text>
+    <text x="24" y="128.0" fill="#E6EDF3" font-weight="700">== Summary ==</text>
+    <text x="24" y="142.0" fill="#8B949E">*</text>
+    <text x="44" y="142.0" fill="#C9D1D9">2 proxy setting(s) discovered; 0 conflict/pitfall warning(s).</text>
+    <text x="24" y="156.0" fill="#8B949E">*</text>
+    <text x="44" y="156.0" fill="#C9D1D9">Clients DISAGREE on routing:</text>
+    <text x="254" y="156.0" fill="#D29922">proxy=[node/npm]</text>
+    <text x="378" y="156.0" fill="#58A6FF">direct=[curl, git, python/requests].</text>
+    <text x="24" y="170.0" fill="#8B949E">*</text>
+    <text x="44" y="170.0" fill="#8B949E">TLS handshake skipped: --offline mode (no network sockets opened).</text>
+    <text x="24" y="198.0" fill="#E6EDF3" font-weight="700">== Proxy Sources &amp; Conflicts ==</text>
+    <text x="36" y="212.0" fill="#E6EDF3" font-weight="600">Source</text>
+    <text x="108" y="212.0" fill="#E6EDF3" font-weight="600">Setting</text>
+    <text x="220" y="212.0" fill="#E6EDF3" font-weight="600">Kind</text>
+    <text x="316" y="212.0" fill="#E6EDF3" font-weight="600">Value</text>
+    <text x="604" y="212.0" fill="#E6EDF3" font-weight="600">Origin</text>
+    <text x="36" y="226.0" fill="#C9D1D9">env</text>
+    <text x="108" y="226.0" fill="#C9D1D9">HTTPS_PROXY</text>
+    <text x="220" y="226.0" fill="#C9D1D9">proxy</text>
+    <text x="316" y="226.0" fill="#C9D1D9">http://</text>
+    <text x="366.4" y="226.0" fill="#D2A8FF" font-weight="700">***:***</text>
+    <text x="416.8" y="226.0" fill="#C9D1D9">@127.0.0.1:7890</text>
+    <text x="604" y="226.0" fill="#8B949E">environment</text>
+    <text x="36" y="240.0" fill="#C9D1D9">env</text>
+    <text x="108" y="240.0" fill="#C9D1D9">NO_PROXY</text>
+    <text x="220" y="240.0" fill="#C9D1D9">no_proxy</text>
+    <text x="316" y="240.0" fill="#C9D1D9">*</text>
+    <text x="604" y="240.0" fill="#8B949E">environment</text>
+    <text x="24" y="270.1" fill="#E6EDF3" font-weight="700">== Client Routing &amp; NO_PROXY Decisions ==</text>
+    <text x="36" y="284.1" fill="#E6EDF3" font-weight="600">Client</text>
+    <text x="188" y="284.1" fill="#E6EDF3" font-weight="600">Decision</text>
+    <text x="284" y="284.1" fill="#E6EDF3" font-weight="600">Proxy from</text>
+    <text x="404" y="284.1" fill="#E6EDF3" font-weight="600">NO_PROXY from</text>
+    <text x="532" y="284.1" fill="#E6EDF3" font-weight="600">Matched rule</text>
+    <text x="652" y="284.1" fill="#E6EDF3" font-weight="600">Why</text>
+    <text x="36" y="298.1" fill="#C9D1D9">curl</text>
+    <text x="188" y="298.1" fill="#58A6FF" font-weight="600">direct</text>
+    <text x="284" y="298.1" fill="#8B949E">HTTPS_PROXY</text>
+    <text x="404" y="298.1" fill="#8B949E">NO_PROXY</text>
+    <text x="532" y="298.1" fill="#C9D1D9">*</text>
+    <text x="652" y="298.1" fill="#8B949E">NO_PROXY '*' matched; curl bypasses proxy</text>
+    <text x="36" y="312.1" fill="#C9D1D9">git</text>
+    <text x="188" y="312.1" fill="#58A6FF" font-weight="600">direct</text>
+    <text x="284" y="312.1" fill="#8B949E">HTTPS_PROXY</text>
+    <text x="404" y="312.1" fill="#8B949E">NO_PROXY</text>
+    <text x="532" y="312.1" fill="#C9D1D9">*</text>
+    <text x="652" y="312.1" fill="#8B949E">NO_PROXY '*' matched; git bypasses proxy</text>
+    <text x="36" y="326.1" fill="#C9D1D9">python/requests</text>
+    <text x="188" y="326.1" fill="#58A6FF" font-weight="600">direct</text>
+    <text x="284" y="326.1" fill="#8B949E">HTTPS_PROXY</text>
+    <text x="404" y="326.1" fill="#8B949E">NO_PROXY</text>
+    <text x="532" y="326.1" fill="#C9D1D9">*</text>
+    <text x="652" y="326.1" fill="#8B949E">NO_PROXY '*' matched; python bypasses proxy</text>
+    <text x="36" y="340.1" fill="#C9D1D9">node/npm</text>
+    <text x="188" y="340.1" fill="#D29922" font-weight="600">proxy</text>
+    <text x="284" y="340.1" fill="#8B949E">https_proxy</text>
+    <text x="404" y="340.1" fill="#8B949E">NO_PROXY</text>
+    <text x="532" y="340.1" fill="#C9D1D9">-</text>
+    <text x="652" y="340.1" fill="#C9D1D9">http://</text>
+    <text x="702.4" y="340.1" fill="#D2A8FF" font-weight="700">***:***</text>
+    <text x="752.8" y="340.1" fill="#C9D1D9">@127.0.0.1:7890</text>
+    <text x="24" y="368.8" fill="#F85149" font-weight="700">DIVERGENCE: clients disagree for this URL.</text>
+    <text x="48" y="382.8" fill="#8B949E">via proxy:</text>
+    <text x="132" y="382.8" fill="#D29922">node/npm</text>
+    <text x="226" y="382.8" fill="#8B949E">direct:</text>
+    <text x="300" y="382.8" fill="#58A6FF">curl, git, python/requests</text>
+    <text x="24" y="410.8" fill="#E6EDF3" font-weight="700">== Runtime CA Stores &amp; Security Warnings ==</text>
+    <text x="36" y="424.8" fill="#E6EDF3" font-weight="600">Runtime</text>
+    <text x="148" y="424.8" fill="#E6EDF3" font-weight="600">Trust source</text>
+    <text x="468" y="424.8" fill="#E6EDF3" font-weight="600">Details</text>
+    <text x="36" y="438.8" fill="#C9D1D9">system</text>
+    <text x="148" y="438.8" fill="#C9D1D9">Windows certificate store (ROOT)</text>
+    <text x="468" y="438.8" fill="#8B949E">46 roots</text>
+    <text x="36" y="452.8" fill="#C9D1D9">python/pip</text>
+    <text x="148" y="452.8" fill="#C9D1D9">requests bundle: certifi</text>
+    <text x="468" y="452.8" fill="#8B949E">certifi\cacert.pem (113 certs)</text>
+    <text x="36" y="466.8" fill="#C9D1D9">node/npm</text>
+    <text x="148" y="466.8" fill="#C9D1D9">built-in + extras</text>
+    <text x="468" y="466.8" fill="#8B949E">Mozilla CA bundle compiled into Node.js</text>
+    <text x="36" y="480.8" fill="#C9D1D9">git</text>
+    <text x="148" y="480.8" fill="#C9D1D9">Git TLS settings</text>
+    <text x="468" y="480.8" fill="#39C5CF">backend=schannel (default for Windows)</text>
+    <text x="24" y="508.8" fill="#39C5CF" font-weight="600">note:</text>
+    <text x="68" y="508.8" fill="#C9D1D9">node/npm ignores NO_PROXY '*'; set npm noproxy explicitly or align rules per client.</text>
+  </g>
+  <rect x="0.5" y="0.5" width="999" height="519" rx="12" fill="none" stroke="#30363D" stroke-width="1"/>
+</svg>

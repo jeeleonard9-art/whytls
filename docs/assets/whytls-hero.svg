@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">whytls</title>
+  <desc id="hero-desc">Diagnose HTTPS proxy, NO_PROXY &amp; TLS trust mismatches across curl, Git, Python, and Node</desc>
+  <defs>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="1198" height="318" rx="16"/>
+    </clipPath>
+    <radialGradient id="glow-teal" cx="0.18" cy="0.95" r="0.55">
+      <stop offset="0" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-sky" cx="0.86" cy="0.30" r="0.50">
+      <stop offset="0" stop-color="#38BDF8" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1.2" cy="1.2" r="1.1" fill="#94A3B8" fill-opacity="0.16"/>
+    </pattern>
+    <linearGradient id="dots-fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/>
+      <stop offset="0.45" stop-color="#000" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#000" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="dots-mask">
+      <rect x="640" y="0" width="560" height="320" fill="url(#dots-fade)"/>
+    </mask>
+    <linearGradient id="mark-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#13202B"/>
+      <stop offset="1" stop-color="#0E1620"/>
+    </linearGradient>
+    <linearGradient id="mark-stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="320" fill="#0B0F17"/>
+    <rect width="1200" height="320" fill="url(#glow-teal)"/>
+    <rect width="1200" height="320" fill="url(#glow-sky)"/>
+    <rect x="640" y="0" width="560" height="320" fill="url(#dots)" mask="url(#dots-mask)"/>
+
+    <!-- Subtle routing motif: curl, git, python, node converging through proxy and TLS layers -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M846 62 H905 Q921 62 921 78 V146 Q921 160 937 160 H972" stroke="#38BDF8" stroke-opacity="0.30" stroke-width="1.4"/>
+      <path d="M846 126 H905 Q921 126 921 140 V152 Q921 160 937 160 H972" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="1.4"/>
+      <path d="M846 194 H905 Q921 194 921 180 V168 Q921 160 937 160 H972" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="1.4"/>
+      <path d="M846 258 H905 Q921 258 921 242 V174 Q921 160 937 160 H972" stroke="#38BDF8" stroke-opacity="0.30" stroke-width="1.4"/>
+      <path d="M1012 160 H1050" stroke="#34D399" stroke-opacity="0.34" stroke-width="1.4"/>
+      <path d="M1090 160 H1132" stroke="#34D399" stroke-opacity="0.26" stroke-width="1.4"/>
+      <!-- proxy layer -->
+      <rect x="972" y="140" width="40" height="40" rx="10" stroke="#38BDF8" stroke-opacity="0.42" stroke-width="1.4" fill="#0B0F17" fill-opacity="0.6"/>
+      <!-- TLS layer -->
+      <rect x="1050" y="140" width="40" height="40" rx="10" stroke="#34D399" stroke-opacity="0.42" stroke-width="1.4" fill="#0B0F17" fill-opacity="0.6"/>
+    </g>
+    <g font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="12" fill="#CBD5E1" fill-opacity="0.62">
+      <text x="836" y="66" text-anchor="end">curl</text>
+      <text x="836" y="130" text-anchor="end">git</text>
+      <text x="836" y="198" text-anchor="end">python</text>
+      <text x="836" y="262" text-anchor="end">node</text>
+    </g>
+    <g fill="#38BDF8" fill-opacity="0.55">
+      <circle cx="846" cy="62" r="3"/>
+      <circle cx="846" cy="126" r="3"/>
+      <circle cx="846" cy="194" r="3"/>
+      <circle cx="846" cy="258" r="3"/>
+    </g>
+    <!-- proxy glyph: two arrows -->
+    <g fill="none" stroke="#7DD3FC" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M982 155 H1000 M996 151 L1000 155 L996 159"/>
+      <path d="M1002 166 H984 M988 162 L984 166 L988 170"/>
+    </g>
+    <!-- TLS lock glyph -->
+    <g fill="none" stroke="#6EE7B7" stroke-opacity="0.66" stroke-width="1.5" stroke-linecap="round">
+      <rect x="1062" y="158" width="16" height="12" rx="2.5"/>
+      <path d="M1065.5 158 V154.5 A4.5 4.5 0 0 1 1074.5 154.5 V158"/>
+    </g>
+    <circle cx="1132" cy="160" r="3.5" fill="#34D399" fill-opacity="0.55"/>
+
+    <!-- Brand mark -->
+    <g transform="translate(72 62)">
+      <rect x="0.75" y="0.75" width="54.5" height="54.5" rx="14" fill="url(#mark-bg)" stroke="url(#mark-stroke)" stroke-opacity="0.75" stroke-width="1.5"/>
+      <g fill="none" stroke="#E6EDF3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="17" y="26" width="22" height="16" rx="3.5"/>
+        <path d="M21.5 26 V21.5 A6.5 6.5 0 0 1 34.5 21.5 V26"/>
+      </g>
+      <circle cx="28" cy="34" r="2.2" fill="#34D399"/>
+    </g>
+
+    <text x="146" y="106" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.6" fill="#F8FAFC">whytls</text>
+
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" fill="#A7B3C2">
+      <text x="72" y="172">Diagnose HTTPS proxy, NO_PROXY &amp; TLS trust mismatches</text>
+      <text x="72" y="204">across curl, Git, Python, and Node</text>
+    </g>
+
+    <!-- Badges -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="500">
+      <g transform="translate(72 236)">
+        <rect x="0.5" y="0.5" width="117" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <circle cx="20" cy="17.5" r="3.5" fill="#34D399"/>
+        <text x="32" y="22" fill="#D5DDE7">Read-Only</text>
+      </g>
+      <g transform="translate(201 236)">
+        <rect x="0.5" y="0.5" width="184" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <circle cx="20" cy="17.5" r="3.5" fill="#38BDF8"/>
+        <text x="32" y="22" fill="#D5DDE7">Redacted by Default</text>
+      </g>
+      <g transform="translate(397 236)">
+        <rect x="0.5" y="0.5" width="143" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <circle cx="20" cy="17.5" r="3.5" fill="#A5B4FC"/>
+        <text x="32" y="22" fill="#D5DDE7">Windows-First</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="16" fill="none" stroke="#1F2937" stroke-width="1"/>
+</svg>
