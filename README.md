@@ -179,6 +179,85 @@ Target: https://example.com    Mode: online    Platform: Linux
 whytls is read-only: it never modifies configuration and sends no telemetry.
 ```
 
+### Real Windows output (GitHub Actions `windows-latest`)
+
+The following is the real output of `whytls https://example.com --no-color` captured on the GitHub Actions `windows-latest` runner (Python 3.12) and saved as the `whytls-windows-example-output` artifact. Line endings were normalized from CRLF to LF.
+
+```text
+whytls 0.1.0 - read-only HTTPS proxy / NO_PROXY / CA diagnostics
+Target: https://example.com    Mode: online    Platform: Windows
+
+== Summary ==
+  * 1 proxy setting(s) discovered; 0 conflict/pitfall warning(s).
+  * All clients agree: direct.
+  * TLS handshake succeeded; no runtime rejected the certificate.
+
+== Proxy Sources & Conflicts ==
++--------+-------------+------+-------+------------------------------------------------------------------+
+| Source | Setting     | Kind | Value | Origin                                                           |
++--------+-------------+------+-------+------------------------------------------------------------------+
+| os     | ProxyEnable | flag | 0     | HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings |
++--------+-------------+------+-------+------------------------------------------------------------------+
+  No proxy conflicts detected.
+
+== Client Routing & NO_PROXY Decisions ==
++-----------------+----------+------------+---------------+--------------+---------------------------------------------+
+| Client          | Decision | Proxy from | NO_PROXY from | Matched rule | Why                                         |
++-----------------+----------+------------+---------------+--------------+---------------------------------------------+
+| curl            | direct   | -          | -             | -            | no proxy configured for https, so the       |
+|                 |          |            |               |              | connection is direct                        |
+| git             | direct   | -          | -             | -            | no proxy configured for https, so the       |
+|                 |          |            |               |              | connection is direct                        |
+| python/requests | direct   | -          | -             | -            | no proxy configured for https, so the       |
+|                 |          |            |               |              | connection is direct                        |
+| node/npm        | direct   | -          | -             | -            | no proxy configured for https, so the       |
+|                 |          |            |               |              | connection is direct                        |
++-----------------+----------+------------+---------------+--------------+---------------------------------------------+
+  All evaluated clients agree: direct
+
+== Runtime CA Stores & Security Warnings ==
++------------+--------------------------------------------+------------------------------------------------------------+
+| Runtime    | Trust source                               | Details                                                    |
++------------+--------------------------------------------+------------------------------------------------------------+
+| system     | Windows certificate store (ROOT); 11 roots | -                                                          |
+| python/pip | requests bundle: certifi                   | C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\site-pac |
+|            |                                            | kages\certifi\cacert.pem (113 certs)                       |
+| node/npm   | built-in + extras                          | Mozilla CA bundle compiled into Node.js                    |
+| git        | Git TLS settings                           | backend=schannel (default for Windows)                     |
++------------+--------------------------------------------+------------------------------------------------------------+
+  No CA/TLS security warnings.
+
+== TLS Handshake & Trust Matrix ==
+  Connected to example.com:443 via direct; TLSv1.3, cipher TLS_AES_256_GCM_SHA384
++--------------+-------------------------------------------------------------------------------------------------+
+| Certificate  | Value                                                                                           |
++--------------+-------------------------------------------------------------------------------------------------+
+| Subject      | CN=example.com                                                                                  |
+| Issuer       | CN=Cloudflare TLS Issuing ECC CA 3,O=SSL Corporation,C=US                                       |
+| SAN          | example.com, *.example.com                                                                      |
+| Valid from   | 2026-11-24T23:48:34+00:00                                                                       |
+| Valid until  | 2027-02-22T23:53:08+00:00                                                                       |
+| SHA-256      | 56:98:69:96:43:6E:5E:FD:8E:93:55:47:9C:92:C9:7A:C3:A5:C1:D2:56:99:78:32:39:67:4C:B4:4D:0C:52:20 |
+| Self-signed  | no                                                                                              |
+| Chain length | 1                                                                                               |
++--------------+-------------------------------------------------------------------------------------------------+
++-----------------+--------------------------------------------+---------+---------------------------------------------+
+| Runtime         | Trust store                                | Verdict | Reason                                      |
++-----------------+--------------------------------------------+---------+---------------------------------------------+
+| system/browser  | Windows certificate store (ROOT)           | trusted | chain verified against Windows certificate  |
+|                 |                                            |         | store (ROOT)                                |
+| python/requests | certifi                                    | trusted | chain verified against certifi              |
+| python/ssl      | ssl default verify paths                   | trusted | chain verified against ssl default verify   |
+|                 |                                            |         | paths                                       |
+| node            | Node built-in Mozilla CA (approximated by  | trusted | chain verified against Node built-in        |
+|                 | certifi)                                   |         | Mozilla CA (approximated by certifi)        |
+| git             | schannel (system store)                    | trusted | chain verified against schannel (system     |
+|                 |                                            |         | store)                                      |
++-----------------+--------------------------------------------+---------+---------------------------------------------+
+
+whytls is read-only: it never modifies configuration and sends no telemetry.
+```
+
 ### Machine-readable JSON
 
 ```bash
