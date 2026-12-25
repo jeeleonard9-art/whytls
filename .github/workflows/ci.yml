@@ -21,8 +21,23 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
+        id: setup_python
+        continue-on-error: true
         with:
           python-version: ${{ matrix.python-version }}
+
+      # ubuntu-latest is Ubuntu 26.04, which has no actions/python-versions
+      # build of CPython 3.9. Install the same interpreter with uv instead.
+      - name: Set up Python with uv when setup-python has no build
+        if: steps.setup_python.outcome == 'failure'
+        shell: bash
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          uv python install "${{ matrix.python-version }}"
+          PY="$(uv python find "${{ matrix.python-version }}")"
+          echo "$(dirname "$PY")" >> "$GITHUB_PATH"
+          "$PY" --version
 
       - name: Install package with dev extras
         run: |

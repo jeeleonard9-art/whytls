@@ -101,6 +101,34 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _reject_invalid_bracketed_host(url: str, netloc: str) -> None:
+    """Reject a closed but invalid IPv6 literal such as a bracketed host [gg::1].
+
+    Python 3.9.13, the newest 3.9 build the Windows GitHub runner installs,
+    lets urllib accept that host. Newer interpreters raise ValueError.
+    Validate the bracketed literal ourselves so every supported version
+    reports the same usage error.
+    """
+    hostport = netloc.rsplit("@", 1)[-1]
+    if not hostport.startswith("["):
+        return
+    end = hostport.find("]")
+    import ipaddress
+    bad = end < 0
+    if not bad:
+        literal = hostport[1:end]
+        addr = literal.split("%", 1)[0]
+        try:
+            ipaddress.IPv6Address(addr)
+        except ValueError:
+            bad = True
+    if bad:
+        raise UsageError(
+            "Invalid URL %s: malformed host (unclosed or invalid IPv6 literal?).\n"
+            "  Example: whytls https://example.com   or   whytls https://[::1]/" % url
+        )
+
+
 def normalize_target(url: Optional[str]) -> Optional[str]:
     if url is None:
         return None
@@ -131,6 +159,7 @@ def normalize_target(url: Optional[str]) -> Optional[str]:
             "  Example: whytls https://%s" % (scheme, parts.netloc or parts.path or "example.com"))
     if not hostname:
         raise UsageError("URL has no host: %s\n  Example: whytls https://example.com" % url)
+    _reject_invalid_bracketed_host(url, parts.netloc)
     try:
         parts.port
     except ValueError:
