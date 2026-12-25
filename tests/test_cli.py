@@ -116,7 +116,12 @@ def test_cli_redacts_proxy_credentials(monkeypatch, capsys):
         assert code == 0
         assert "SuperSecretPass123" not in out + err
         assert "alice" not in out
-        assert "***:***@127.0.0.1:7890" in out
+        if "--json" in args:
+            assert "***:***@127.0.0.1:7890" in out
+        else:
+            # On 80-column narrow terminals, the Value cell may wrap mid-token across table rows.
+            compact = "".join(ch for ch in out if ch not in "| \n\r\t")
+            assert "***:***@127.0.0.1:7890" in compact
 
 
 def test_cli_redacts_special_char_password(monkeypatch, capsys):

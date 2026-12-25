@@ -18,6 +18,16 @@ MASK = "***"
 _KNOWN_SECRETS: Set[str] = set()
 
 _SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://")
+# Malformed proxy scheme separators such as single-slash "http:/alice:s3cr3t"
+# or triple-slash separators. Scoped to proxy schemes so file:/,
+# git:, mailto: and Windows drive paths are never touched.
+_PROXY_MALFORMED_SCHEME_RE = re.compile(
+    r"\b(?:https?|socks(?:4a?|5h?)?):(?:/{3,}|/(?!/))",
+    re.IGNORECASE,
+)
+_URL_PREFIX_RE = re.compile(
+    r"(?:(?i:\b(?:https?|socks(?:4a?|5h?)?):(?:/{3,}|/(?!/)))|[A-Za-z][A-Za-z0-9+.\-]*://)"
+)
 # Only whitespace and quoting characters end a URL token. "/", "?" and "#" are
 # NOT terminators because users often write them unencoded inside passwords.
 _AUTH_END = set(" \t\r\n\"'<>|,;")
@@ -342,7 +352,7 @@ def redact_authority(authority: str) -> str:
 def _redact_url_userinfo(text: str) -> str:
     out = []
     pos = 0
-    for m in _SCHEME_RE.finditer(text):
+    for m in _URL_PREFIX_RE.finditer(text):
         if m.start() < pos:
             continue
         start = m.end()
@@ -391,6 +401,42 @@ def _is_ipv6(text: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _is_ipv6_or_cidr(text: str) -> bool:
+    """True for bare IPv6, bracketed IPv6 (optional :port), or IPv6 CIDR (e.g. fc00::/7)."""
+    import ipaddress
+
+    if not text or ":" not in text:
+        return False
+    s = text.strip()
+    if s.startswith("["):
+        end = s.find("]")
+        if end == -1:
+            return False
+        inner = s[1:end]
+        tail = s[end + 1:]
+        if not _is_ipv6(inner):
+            return False
+        if not tail:
+            return True
+        if tail.startswith(":"):
+            return _valid_port(tail[1:])
+        if tail.startswith("/"):
+            prefix = tail[1:]
+            return prefix.isdigit() and 0 <= int(prefix) <= 128
+        return False
+    if _is_ipv6(s):
+        return True
+    if "/" in s:
+        addr, prefix = s.split("/", 1)
+        if ":" in addr and prefix.isdigit() and 0 <= int(prefix) <= 128:
+            try:
+                ipaddress.IPv6Network(s, strict=False)
+                return True
+            except ValueError:
+                return False
+    return False
 
 
 _LABEL_RE = re.compile(r"^[A-Za-z0-9_](?:[A-Za-z0-9_\-]*[A-Za-z0-9_])?$")
@@ -472,10 +518,10 @@ def _bare_colon_token_is_safe(token: str) -> bool:
     if _FINGERPRINT_RE.match(token) or _TIMESTAMP_RE.match(token) or _TIME_RE.match(token):
         return True
     core = token.rstrip("/")
+    if _is_ipv6_or_cidr(core):
+        return True
     if core.startswith("["):
         return not _bracketed_credentials(core)
-    if _is_ipv6(core):
-        return True
     if ":" not in core:
         return True
     # host[:port][/path]
@@ -487,6 +533,8 @@ def _bare_colon_token_is_safe(token: str) -> bool:
     head = token[:delim]
     if ":" not in head:
         return True  # e.g. example.com/a:b
+    if _is_ipv6(head):
+        return True
     host, port = head.rsplit(":", 1)
     if host.startswith("["):
         return True
@@ -509,14 +557,16 @@ def _redact_bare_token(token: str) -> str:
     """
     if not token or "://" in token or ":" not in token:
         return token
-    # Surrounding punctuation such as parentheses is not part of the value.
+    if _PROXY_MALFORMED_SCHEME_RE.match(token):
+        return token
+    # Surrounding punctuation/quotes such as parentheses or single quotes are not part of the value.
     lead = ""
     trail = ""
     core_tok = token
-    while core_tok and core_tok[0] in "({<":
+    while core_tok and core_tok[0] in "({<'":
         lead += core_tok[0]
         core_tok = core_tok[1:]
-    while core_tok and core_tok[-1] in ")}>.":
+    while core_tok and core_tok[-1] in ")}>.'":
         trail = core_tok[-1] + trail
         core_tok = core_tok[:-1]
     if (lead or trail) and core_tok:
@@ -593,14 +643,7 @@ def extract_userinfo(value: str) -> Optional[str]:
     """
     if not isinstance(value, str):
         return None
-    bare = value.strip()
-    if "://" not in bare and ":" in bare and "@" not in bare.split(":", 1)[0]:
-        probe = _redact_bare_token(bare)
-        if probe == MASK and "@" not in bare:
-            return bare
-        if probe == MASK and "@" in bare:
-            return bare
-    m = _SCHEME_RE.search(value)
+    m = _URL_PREFIX_RE.search(value)
     if m:
         start = m.end()
         end = start
@@ -619,6 +662,11 @@ def extract_userinfo(value: str) -> Optional[str]:
         if at != -1 and red != token and red.endswith(token[at:]) and token[at + 1:]:
             return token[:at]
         return None
+    bare = value.strip()
+    if "://" not in bare and ":" in bare and "@" not in bare.split(":", 1)[0]:
+        probe = _redact_bare_token(bare)
+        if probe == MASK:
+            return bare
     if "@" not in value:
         return None
     token = value.strip()

@@ -56,15 +56,17 @@ def parse_proxy_url(proxy_url: str) -> Tuple[str, Optional[str], str, int]:
     parsing host and port. Raises ProbeError with a generic message (never the
     raw value) when the proxy URL cannot be parsed.
     """
-    from .redact import extract_userinfo
+    from .redact import _PROXY_MALFORMED_SCHEME_RE, extract_userinfo
 
     value = (proxy_url or "").strip()
+    userinfo = extract_userinfo(value)
+    if _PROXY_MALFORMED_SCHEME_RE.match(value):
+        raise ProbeError("proxy", "proxy URL has a malformed scheme separator (expected '://')")
     scheme = "http"
     rest = value
     if "://" in value:
         scheme, rest = value.split("://", 1)
         scheme = scheme.lower() or "http"
-    userinfo = extract_userinfo(value)
     if "@" in rest:
         if userinfo is None:
             raise ProbeError("proxy", "proxy URL contains credentials but no valid host (malformed proxy setting)")
@@ -95,7 +97,12 @@ def parse_proxy_url(proxy_url: str) -> Tuple[str, Optional[str], str, int]:
                 raise ValueError("bad port")
             port = int(port_s)
         else:
-            port = 443 if scheme == "https" else 80
+            if scheme.startswith("socks"):
+                port = 1080
+            elif scheme == "https":
+                port = 443
+            else:
+                port = 80
     except ValueError:
         raise ProbeError("proxy", "proxy URL has an invalid host or port (malformed proxy setting)")
     if not host:
@@ -136,6 +143,166 @@ def proxy_endpoint(proxy_url: str) -> Tuple[str, str, int]:
     return scheme, host, port
 
 
+_SOCKS5_REPLY_REASONS = {
+    0x01: "general SOCKS server failure",
+    0x02: "connection not allowed by ruleset",
+    0x03: "network unreachable",
+    0x04: "host unreachable",
+    0x05: "connection refused",
+    0x06: "TTL expired",
+    0x07: "command not supported",
+    0x08: "address type not supported",
+}
+
+
+def _recv_exact(sock: socket.socket, count: int) -> bytes:
+    """Read exactly *count* bytes from *sock* or raise ProbeError on EOF."""
+    chunks: List[bytes] = []
+    remaining = count
+    while remaining > 0:
+        data = sock.recv(remaining)
+        if not data:
+            raise ProbeError("proxy", "SOCKS5 proxy closed connection unexpectedly")
+        chunks.append(data)
+        remaining -= len(data)
+    return b"".join(chunks)
+
+
+def _split_socks_credentials(userinfo: Optional[str]) -> Optional[Tuple[bytes, bytes]]:
+    """Decode and register optional SOCKS5 username/password credentials."""
+    if not userinfo:
+        return None
+    if ":" in userinfo:
+        user, pwd = userinfo.split(":", 1)
+    else:
+        user, pwd = userinfo, ""
+    user = unquote(user)
+    pwd = unquote(pwd)
+    if user:
+        register_secret(user)
+    if pwd:
+        register_secret(pwd)
+    u_bytes = user.encode("utf-8")
+    p_bytes = pwd.encode("utf-8")
+    if len(u_bytes) > 255 or len(p_bytes) > 255:
+        raise ProbeError("proxy", "SOCKS5 proxy credentials exceed RFC 1929 length limit")
+    return u_bytes, p_bytes
+
+
+def _socks5_target_address(host: str, port: int, remote_dns: bool) -> Tuple[int, bytes]:
+    """Build (ATYP, DST.ADDR) for RFC 1928 CONNECT."""
+    import ipaddress
+
+    clean_host = (host or "").strip("[]")
+    try:
+        ip = ipaddress.ip_address(clean_host)
+        return (0x01 if ip.version == 4 else 0x04), ip.packed
+    except ValueError:
+        pass
+
+    if remote_dns:
+        try:
+            encoded = clean_host.encode("idna")
+        except UnicodeError:
+            raise ProbeError("proxy", "SOCKS5 target hostname could not be IDNA-encoded")
+        if not encoded or len(encoded) > 255:
+            raise ProbeError("proxy", "SOCKS5 target hostname length is invalid")
+        return 0x03, bytes([len(encoded)]) + encoded
+
+    # socks5:// resolves the target hostname locally before sending IP to proxy.
+    try:
+        infos = socket.getaddrinfo(clean_host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ProbeError("dns", "DNS resolution failed for %s: %s" % (clean_host, exc))
+    for family, _socktype, _proto, _canon, sockaddr in infos:
+        if family in (socket.AF_INET, socket.AF_INET6):
+            ip_str = sockaddr[0].split("%", 1)[0]
+            ip = ipaddress.ip_address(ip_str)
+            return (0x01 if ip.version == 4 else 0x04), ip.packed
+    raise ProbeError("dns", "DNS resolution returned no usable address for %s" % clean_host)
+
+
+def _open_socks5_tunnel(
+    host: str,
+    port: int,
+    scheme: str,
+    userinfo: Optional[str],
+    phost: str,
+    pport: int,
+    timeout: float,
+) -> Tuple[socket.socket, str]:
+    """Open a TCP tunnel through a SOCKS5 / SOCKS5H proxy (RFC 1928 / RFC 1929)."""
+    creds = _split_socks_credentials(userinfo)
+    try:
+        sock = socket.create_connection((phost, pport), timeout=timeout)
+    except socket.timeout:
+        raise ProbeError("proxy", "SOCKS5 proxy connection to %s:%d timed out" % (phost, pport))
+    except OSError as exc:
+        raise ProbeError(
+            "proxy",
+            "SOCKS5 proxy connection to %s:%d failed: %s" % (phost, pport, exc.strerror or exc),
+        )
+    sock.settimeout(timeout)
+    try:
+        # 1. Greeting & method selection (RFC 1928 Section 3)
+        if creds is not None:
+            sock.sendall(b"\x05\x02\x00\x02")
+        else:
+            sock.sendall(b"\x05\x01\x00")
+        ver, method = _recv_exact(sock, 2)
+        if ver != 0x05:
+            raise ProbeError("proxy", "SOCKS5 proxy returned invalid protocol version (0x%02x)" % ver)
+        if method == 0xFF:
+            raise ProbeError("proxy", "SOCKS5 proxy rejected offered authentication methods")
+        if method == 0x02:
+            if creds is None:
+                raise ProbeError("proxy", "SOCKS5 proxy requires username/password authentication")
+            u_bytes, p_bytes = creds
+            auth_pkt = b"\x01" + bytes([len(u_bytes)]) + u_bytes + bytes([len(p_bytes)]) + p_bytes
+            sock.sendall(auth_pkt)
+            auth_ver, status = _recv_exact(sock, 2)
+            if auth_ver != 0x01 or status != 0x00:
+                raise ProbeError("proxy", "SOCKS5 proxy authentication failed")
+        elif method != 0x00:
+            raise ProbeError("proxy", "SOCKS5 proxy selected unsupported auth method (0x%02x)" % method)
+
+        # 2. CONNECT request (RFC 1928 Section 4)
+        remote_dns = scheme in ("socks5h", "socks")
+        atyp, dst_addr = _socks5_target_address(host, port, remote_dns=remote_dns)
+        req = b"\x05\x01\x00" + bytes([atyp]) + dst_addr + port.to_bytes(2, "big")
+        sock.sendall(req)
+
+        # 3. CONNECT reply (RFC 1928 Section 6)
+        rver, rep, _rsv, ratyp = _recv_exact(sock, 4)
+        if rver != 0x05:
+            raise ProbeError("proxy", "SOCKS5 proxy returned invalid reply version (0x%02x)" % rver)
+        if rep != 0x00:
+            reason = _SOCKS5_REPLY_REASONS.get(rep, "unknown error")
+            raise ProbeError("proxy", "SOCKS5 CONNECT failed: %s (code 0x%02x)" % (reason, rep))
+        if ratyp == 0x01:
+            _recv_exact(sock, 4 + 2)
+        elif ratyp == 0x04:
+            _recv_exact(sock, 16 + 2)
+        elif ratyp == 0x03:
+            dlen = _recv_exact(sock, 1)[0]
+            _recv_exact(sock, dlen + 2)
+        else:
+            raise ProbeError("proxy", "SOCKS5 proxy returned invalid bound address type (0x%02x)" % ratyp)
+    except ProbeError:
+        sock.close()
+        raise
+    except socket.timeout:
+        sock.close()
+        raise ProbeError("proxy", "SOCKS5 handshake with %s:%d timed out" % (phost, pport))
+    except OSError as exc:
+        sock.close()
+        raise ProbeError("proxy", "SOCKS5 handshake failed: %s" % (exc.strerror or exc))
+    except Exception:
+        sock.close()
+        raise
+    return sock, "%s proxy %s:%d" % (scheme, phost, pport)
+
+
 def open_tunnel(host: str, port: int, proxy: Optional[str], timeout: float) -> Tuple[socket.socket, str]:
     """Open a TCP connection to host:port, directly or via HTTP CONNECT."""
     if not proxy:
@@ -150,9 +317,11 @@ def open_tunnel(host: str, port: int, proxy: Optional[str], timeout: float) -> T
         sock.settimeout(timeout)
         return sock, "direct"
 
-    scheme, phost, pport = proxy_endpoint(proxy)
+    scheme, userinfo, phost, pport = parse_proxy_url(proxy)
+    if scheme in ("socks5", "socks5h", "socks"):
+        return _open_socks5_tunnel(host, port, scheme, userinfo, phost, pport, timeout)
     if scheme.startswith("socks"):
-        raise ProbeError("proxy", "SOCKS proxy %s:%d is not supported by the TLS probe (HTTP CONNECT only)" % (phost, pport))
+        raise ProbeError("proxy", "SOCKS4 proxy %s:%d is not supported by the TLS probe (use socks5:// or socks5h://)" % (phost, pport))
     try:
         sock = socket.create_connection((phost, pport), timeout=timeout)
     except socket.timeout:

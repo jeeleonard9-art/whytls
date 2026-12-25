@@ -35,7 +35,8 @@ EPILOG = """Examples:
   whytls https://example.com --timeout 5 --no-color
 
 Exit codes:
-  0  diagnostics completed
+  0  diagnostics completed (or no issues found under --strict/--check)
+  3  issues found under --strict/--check (proxy conflicts/warnings, routing divergence, or untrusted/failed TLS)
   2  invalid arguments (bad URL, unsupported scheme, invalid timeout)
   1  unexpected internal error
 
@@ -96,6 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="emit a stable JSON document instead of text")
     p.add_argument("--timeout", type=float, default=10.0, metavar="SECONDS",
                    help="network timeout in seconds (default: 10)")
+    p.add_argument("--strict", "--check", dest="strict", action="store_true",
+                   help="exit with code 3 if conflicts/warnings, routing divergence, or untrusted/failed TLS are found")
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
     p.add_argument("--version", action="version", version="whytls %s" % __version__)
     return p
@@ -262,6 +265,190 @@ def _windows_compat_findings(scan: Dict[str, Any], env: Dict[str, str], url: Opt
     return extra
 
 
+
+
+def _short_routing_reason(d: Dict[str, Any]) -> str:
+    """Return a concise routing explanation that never repeats the full NO_PROXY list."""
+    decision = d.get("decision")
+    matched = d.get("matched_rule")
+    proxy_src = d.get("proxy_source")
+    no_proxy_src = d.get("no_proxy_source")
+    if decision == "direct":
+        if matched:
+            return "NO_PROXY matched"
+        if not d.get("proxy"):
+            return "No proxy configured"
+        return "Direct (bypassed)"
+    if no_proxy_src:
+        return "No NO_PROXY match; uses %s" % (proxy_src or "proxy")
+    return "Uses %s" % (proxy_src or "proxy")
+
+
+def _extract_port_hint(message: str, default_port: str = "7890") -> str:
+    import re as _re
+
+    m = _re.search(r":(\d{2,5})\b", message or "")
+    return m.group(1) if m else default_port
+
+
+def _suggest_fix_for_finding(f: Dict[str, Any], is_win: bool) -> Optional[str]:
+    """Return a single-line, strictly read-only/session-scoped command for a finding."""
+    code = str(f.get("code") or "")
+    sources = [str(s) for s in (f.get("sources") or [])]
+    msg = str(f.get("message") or "")
+
+    if code == "env-case-conflict":
+        lo = next((s.split(":", 1)[1] for s in sources if s.startswith("env:") and s.split(":", 1)[1].islower()), "https_proxy")
+        up = lo.upper()
+        if is_win:
+            return '$env:%s = $null  # align %s and %s in this session' % (lo, lo, up)
+        return 'unset %s  # or export %s="$%s"' % (lo, lo, up)
+
+    if code == "proxy-mismatch":
+        if is_win:
+            return "Get-ChildItem Env:*PROXY*; git config --list --show-origin"
+        return "env | grep -i proxy; git config --list --show-origin | grep -i proxy"
+
+    if code in ("proxy-scheme-mismatch", "https-proxy-scheme"):
+        if is_win:
+            return '$env:HTTPS_PROXY = "http://host:8080"'
+        return 'export HTTPS_PROXY="http://host:8080"'
+
+    if code == "os-proxy-only":
+        if is_win:
+            return '$env:HTTPS_PROXY = "http://host:8080"'
+        return 'export HTTPS_PROXY="http://host:8080"'
+
+    if code in ("wsl-loopback-proxy", "wsl-loopback-proxy-mirrored"):
+        port = _extract_port_hint(msg)
+        return 'HOST=$(awk \'/nameserver/{print $2; exit}\' /etc/resolv.conf) && export HTTPS_PROXY="' + ("http://%s:%s" % ("$HOST", port)) + '"'
+
+    if code == "loopback-proxy":
+        port = _extract_port_hint(msg)
+        if is_win:
+            return "Test-NetConnection 127.0.0.1 -Port %s" % port
+        return "ss -lntp | grep :%s" % port
+
+    if code == "pac-configured":
+        if is_win:
+            return '$env:HTTPS_PROXY = "http://host:8080"'
+        return 'export HTTPS_PROXY="http://host:8080"'
+
+    if code == "node-tls-reject-unauthorized":
+        if is_win:
+            return "$env:NODE_TLS_REJECT_UNAUTHORIZED = $null"
+        return "unset NODE_TLS_REJECT_UNAUTHORIZED"
+
+    if code == "git-sslverify-false":
+        return "git -c http.sslVerify=true ls-remote <repo-url>  # inspect: git config --list --show-origin"
+
+    if code == "git-ssl-no-verify":
+        if is_win:
+            return "$env:GIT_SSL_NO_VERIFY = $null"
+        return "unset GIT_SSL_NO_VERIFY"
+
+    if code == "npm-strict-ssl-false":
+        return "npm --strict-ssl=true ping  # inspect: npm config list"
+
+    if code == "node-extra-ca-missing":
+        if is_win:
+            return '$env:NODE_EXTRA_CA_CERTS = "C:\\path\\to\\corp-root-ca.pem"'
+        return "export NODE_EXTRA_CA_CERTS=/path/to/corp-root-ca.pem"
+
+    if code == "ca-bundle-missing":
+        if is_win:
+            return '$env:REQUESTS_CA_BUNDLE = "C:\\path\\to\\corp-root-ca.pem"'
+        return "export REQUESTS_CA_BUNDLE=/path/to/corp-root-ca.pem"
+
+    if code == "pip-trusted-host":
+        if is_win:
+            return '$env:PIP_CERT = "C:\\path\\to\\corp-root-ca.pem"'
+        return "export PIP_CERT=/path/to/corp-root-ca.pem"
+
+    return None
+
+
+def _suggest_fix_for_untrusted_runtime(runtime: str, host: str, port: int, is_win: bool) -> str:
+    rt = (runtime or "").lower()
+    if "python" in rt or "pip" in rt:
+        if is_win:
+            return '$env:REQUESTS_CA_BUNDLE = "C:\\path\\to\\corp-root-ca.pem"'
+        return "export REQUESTS_CA_BUNDLE=/path/to/corp-root-ca.pem"
+    if "node" in rt or "npm" in rt:
+        if is_win:
+            return '$env:NODE_EXTRA_CA_CERTS = "C:\\path\\to\\corp-root-ca.pem"'
+        return "export NODE_EXTRA_CA_CERTS=/path/to/corp-root-ca.pem"
+    if "git" in rt:
+        if is_win:
+            return "git -c http.sslBackend=schannel ls-remote <repo-url>"
+        return "git -c http.sslCAInfo=/path/to/corp-root-ca.pem ls-remote <repo-url>"
+    if is_win:
+        return "Get-ChildItem Cert:\\CurrentUser\\Root  # inspect trusted root CAs"
+    return "openssl s_client -showcerts -connect %s:%d </dev/null" % (host or "example.com", port or 443)
+
+
+def _attach_suggested_fixes(report: Dict[str, Any]) -> None:
+    """Attach strictly read-only, platform-aware suggested_fix hints to report items."""
+    is_win = str(report.get("platform") or "").lower().startswith("win")
+
+    for conflict in report.get("proxy_sources", {}).get("conflicts", []):
+        if not conflict.get("suggested_fix"):
+            fix = _suggest_fix_for_finding(conflict, is_win)
+            if fix:
+                conflict["suggested_fix"] = fix
+
+    routing = report.get("client_routing")
+    if routing and routing.get("divergence"):
+        if is_win:
+            routing["suggested_fix"] = '$env:NO_PROXY = "localhost,127.0.0.1,::1"  # avoid wildcards/brackets'
+        else:
+            routing["suggested_fix"] = 'export NO_PROXY="localhost,127.0.0.1,::1"  # avoid wildcards/brackets'
+
+    for warn in report.get("ca_stores", {}).get("warnings", []):
+        if not warn.get("suggested_fix"):
+            fix = _suggest_fix_for_finding(warn, is_win)
+            if fix:
+                warn["suggested_fix"] = fix
+
+    tls = report.get("tls") or {}
+    if tls.get("attempted"):
+        host = str(tls.get("host") or "")
+        port = int(tls.get("port") or 443)
+        for item in tls.get("trust", []):
+            if item.get("verdict") == "untrusted" and not item.get("suggested_fix"):
+                item["suggested_fix"] = _suggest_fix_for_untrusted_runtime(
+                    str(item.get("runtime") or ""), host, port, is_win
+                )
+        if not tls.get("success") and tls.get("error") and not tls.get("suggested_fix"):
+            if is_win:
+                tls["suggested_fix"] = "Test-NetConnection %s -Port %d" % (host or "example.com", port)
+            else:
+                tls["suggested_fix"] = "openssl s_client -servername %s -connect %s:%d </dev/null" % (
+                    host or "example.com", host or "example.com", port
+                )
+
+
+def _has_strict_failures(report: Dict[str, Any]) -> bool:
+    """True if --strict / --check should return exit code 3."""
+    for c in report.get("proxy_sources", {}).get("conflicts", []):
+        if c.get("level") in ("warning", "error"):
+            return True
+    for w in report.get("ca_stores", {}).get("warnings", []):
+        if w.get("level") in ("warning", "error"):
+            return True
+    routing = report.get("client_routing")
+    if routing and routing.get("divergence"):
+        return True
+    tls = report.get("tls") or {}
+    if tls.get("attempted"):
+        if not tls.get("success") or tls.get("error"):
+            return True
+        for t in tls.get("trust", []):
+            if t.get("verdict") in ("untrusted", "error"):
+                return True
+    return False
+
+
 def diagnose(url: Optional[str], offline: bool, timeout: float,
              env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     env = dict(os.environ if env is None else env)
@@ -270,9 +457,14 @@ def diagnose(url: Optional[str], offline: bool, timeout: float,
     routing = None
     if url:
         r = evaluate_clients(url, env, entries, scan["npm_effective"], scan["pip_effective"])
+        decision_dicts = []
+        for d in r["decisions"]:
+            dd = d.to_dict()
+            dd["reason"] = _short_routing_reason(dd)
+            decision_dicts.append(dd)
         routing = {
             "target": r["target"],
-            "decisions": [d.to_dict() for d in r["decisions"]],
+            "decisions": decision_dicts,
             "divergence": r["divergence"],
             "groups": r["groups"],
         }
@@ -313,6 +505,7 @@ def diagnose(url: Optional[str], offline: bool, timeout: float,
         "ca_stores": ca_out,
         "tls": tls,
     }
+    _attach_suggested_fixes(report)
     report["summary"] = _summary(report)
     return report
 
@@ -364,6 +557,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sys.stdout.write(build_json(report) + "\n")
     else:
         sys.stdout.write(render_text(report, color=_use_color(args.no_color)))
+    if args.strict and _has_strict_failures(report):
+        return 3
     return 0
 
 

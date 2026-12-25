@@ -49,7 +49,7 @@ def _register_url_secrets(value: str) -> None:
     Uses the same tolerant parser as :mod:`whytls.redact`, so passwords that
     contain unencoded '/', '?', '#' or '@' are registered as well.
     """
-    if not value or "@" not in value:
+    if not value or (":" not in value and "@" not in value):
         return
     from urllib.parse import unquote
 
@@ -337,14 +337,39 @@ def scan_os_proxy(env: Dict[str, str], system: Optional[str] = None,
 def parse_git_config_z(text: str) -> List[Tuple[str, str, str]]:
     """Parse ``git config --list --show-origin -z`` output.
 
-    Returns list of (origin, key, value). With -z each record is
-    ``origin LF key [LF value] NUL``.
+    Returns list of (origin, key, value). Supports modern Git
+    (``origin NUL key [LF value] NUL``), legacy LF-separated
+    (``origin LF key [LF value] NUL``), and TAB-separated records.
     """
     records: List[Tuple[str, str, str]] = []
-    for rec in (text or "").split("\0"):
+    parts = (text or "").split("\0")
+    if parts and parts[-1] == "":
+        parts.pop()
+    origin_prefixes = ("file:", "command line:", "standard input", "blob:", "submodule:")
+    i = 0
+    while i < len(parts):
+        rec = parts[i]
         if not rec:
+            i += 1
             continue
-        if "\n" in rec:
+        if (
+            "\n" not in rec
+            and "\t" not in rec
+            and rec.startswith(origin_prefixes)
+            and i + 1 < len(parts)
+        ):
+            origin = rec
+            rest = parts[i + 1]
+            i += 2
+            if "\n" in rest:
+                key, value = rest.split("\n", 1)
+            else:
+                key, value = rest, "true"
+            records.append((origin, key, value))
+            continue
+        if "\t" in rec and ("\n" not in rec or rec.index("\t") < rec.index("\n")):
+            origin, rest = rec.split("\t", 1)
+        elif "\n" in rec:
             origin, rest = rec.split("\n", 1)
         else:
             origin, rest = "", rec
@@ -353,6 +378,7 @@ def parse_git_config_z(text: str) -> List[Tuple[str, str, str]]:
         else:
             key, value = rest, "true"  # boolean key without '='
         records.append((origin, key, value))
+        i += 1
     return records
 
 

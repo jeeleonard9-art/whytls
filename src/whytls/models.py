@@ -29,9 +29,13 @@ class Finding:
     code: str
     message: str
     sources: List[str] = field(default_factory=list)
+    suggested_fix: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        if d.get("suggested_fix") is None:
+            d.pop("suggested_fix", None)
+        return d
 
 
 @dataclass

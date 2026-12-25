@@ -42,6 +42,9 @@ whytls = "whytls.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/jeeleonard9-art/whytls"
+Repository = "https://github.com/jeeleonard9-art/whytls"
+Issues = "https://github.com/jeeleonard9-art/whytls/issues"
+Changelog = "https://github.com/jeeleonard9-art/whytls/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

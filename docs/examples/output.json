@@ -1,0 +1,276 @@
+{
+  "schema_version": "1.0",
+  "tool": "whytls",
+  "version": "0.1.0",
+  "offline": false,
+  "platform": "Linux",
+  "wsl": false,
+  "target": {
+    "url": "https://example.com",
+    "scheme": "https",
+    "host": "example.com",
+    "port": 443
+  },
+  "summary": [
+    "0 proxy setting(s) discovered; 0 conflict/pitfall warning(s).",
+    "All clients agree: direct.",
+    "TLS handshake succeeded; no runtime rejected the certificate."
+  ],
+  "proxy_sources": {
+    "entries": [],
+    "conflicts": [],
+    "notes": [
+      "Linux desktop proxy: gsettings not installed; using environment only"
+    ]
+  },
+  "client_routing": {
+    "target": {
+      "url": "https://example.com",
+      "scheme": "https",
+      "host": "example.com",
+      "port": 443
+    },
+    "decisions": [
+      {
+        "client": "curl",
+        "decision": "direct",
+        "proxy": null,
+        "proxy_source": null,
+        "no_proxy": null,
+        "no_proxy_source": null,
+        "reason": "No proxy configured",
+        "matched_rule": null
+      },
+      {
+        "client": "git",
+        "decision": "direct",
+        "proxy": null,
+        "proxy_source": null,
+        "no_proxy": null,
+        "no_proxy_source": null,
+        "reason": "No proxy configured",
+        "matched_rule": null
+      },
+      {
+        "client": "python/requests",
+        "decision": "direct",
+        "proxy": null,
+        "proxy_source": null,
+        "no_proxy": null,
+        "no_proxy_source": null,
+        "reason": "No proxy configured",
+        "matched_rule": null
+      },
+      {
+        "client": "node/npm",
+        "decision": "direct",
+        "proxy": null,
+        "proxy_source": null,
+        "no_proxy": null,
+        "no_proxy_source": null,
+        "reason": "No proxy configured",
+        "matched_rule": null
+      }
+    ],
+    "divergence": false,
+    "groups": {
+      "proxy": [],
+      "direct": [
+        "curl",
+        "git",
+        "python/requests",
+        "node/npm"
+      ]
+    }
+  },
+  "ca_stores": {
+    "system": {
+      "platform": "Linux",
+      "openssl_cafile": "/usr/lib/ssl/cert.pem",
+      "openssl_capath": "/usr/lib/ssl/certs",
+      "env_ssl_cert_file": "/usr/lib/ssl/cert.pem",
+      "env_ssl_cert_dir": "/usr/lib/ssl/certs",
+      "bundles": [
+        {
+          "path": "/etc/ssl/certs/ca-certificates.crt",
+          "exists": true,
+          "certificates": 148
+        }
+      ],
+      "store": "OpenSSL default paths"
+    },
+    "python": {
+      "env": {
+        "REQUESTS_CA_BUNDLE": null,
+        "CURL_CA_BUNDLE": null,
+        "SSL_CERT_FILE": null,
+        "SSL_CERT_DIR": null
+      },
+      "certifi": {
+        "path": "/tmp/whytls-venv/lib/python3.13/site-packages/certifi/cacert.pem",
+        "exists": true,
+        "certificates": 113
+      },
+      "pip_cert": null,
+      "pip_trusted_host": null,
+      "requests_bundle": {
+        "path": "/tmp/whytls-venv/lib/python3.13/site-packages/certifi/cacert.pem",
+        "exists": true,
+        "certificates": 113
+      },
+      "requests_bundle_source": "certifi",
+      "ssl_default": "system default verify paths (ssl.create_default_context)"
+    },
+    "node": {
+      "builtin": "Mozilla CA bundle compiled into Node.js",
+      "NODE_EXTRA_CA_CERTS": null,
+      "NODE_USE_SYSTEM_CA": null,
+      "NODE_OPTIONS": null,
+      "NODE_TLS_REJECT_UNAUTHORIZED": null,
+      "npm_cafile": null,
+      "npm_strict_ssl": null
+    },
+    "git": {
+      "http.sslBackend": "openssl",
+      "backend_source": "default for Linux",
+      "http.sslCAInfo": null,
+      "http.sslCAPath": null,
+      "http.sslVerify": null,
+      "GIT_SSL_CAINFO": null,
+      "GIT_SSL_NO_VERIFY": null,
+      "trust_store": "OpenSSL CA bundle (http.sslCAInfo or bundled ca-bundle.crt)",
+      "trust_store_ownership": "openssl: verifies against the CA bundle shipped with Git (mingw64/etc/ssl/certs/ca-bundle.crt) or http.sslCAPath; it does NOT read the Windows Certificate Store.",
+      "uses_windows_store": false,
+      "sslCAInfo_effective": false
+    },
+    "warnings": []
+  },
+  "tls": {
+    "attempted": true,
+    "host": "example.com",
+    "port": 443,
+    "via": "direct",
+    "proxy": null,
+    "success": true,
+    "error": null,
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "certificate": {
+      "subject": "CN=example.com",
+      "issuer": "CN=Cloudflare TLS Issuing ECC CA 3,O=SSL Corporation,C=US",
+      "issuer_organization": "SSL Corporation",
+      "san_dns": [
+        "example.com",
+        "*.example.com"
+      ],
+      "san_ip": [],
+      "not_before": "2026-11-24T23:48:34+00:00",
+      "not_after": "2027-02-22T23:53:08+00:00",
+      "expired": false,
+      "not_yet_valid": false,
+      "serial": "77288510df7e2b1d5b1ebc349a11db61",
+      "sha256": "56:98:69:96:43:6E:5E:FD:8E:93:55:47:9C:92:C9:7A:C3:A5:C1:D2:56:99:78:32:39:67:4C:B4:4D:0C:52:20",
+      "self_signed": false,
+      "signature_algorithm": "sha256"
+    },
+    "chain": [
+      {
+        "subject": "CN=example.com",
+        "issuer": "CN=Cloudflare TLS Issuing ECC CA 3,O=SSL Corporation,C=US",
+        "issuer_organization": "SSL Corporation",
+        "san_dns": [
+          "example.com",
+          "*.example.com"
+        ],
+        "san_ip": [],
+        "not_before": "2026-11-24T23:48:34+00:00",
+        "not_after": "2027-02-22T23:53:08+00:00",
+        "expired": false,
+        "not_yet_valid": false,
+        "serial": "77288510df7e2b1d5b1ebc349a11db61",
+        "sha256": "56:98:69:96:43:6E:5E:FD:8E:93:55:47:9C:92:C9:7A:C3:A5:C1:D2:56:99:78:32:39:67:4C:B4:4D:0C:52:20",
+        "self_signed": false,
+        "signature_algorithm": "sha256"
+      },
+      {
+        "subject": "CN=Cloudflare TLS Issuing ECC CA 3,O=SSL Corporation,C=US",
+        "issuer": "CN=SSL.com TLS Transit ECC CA R2,O=SSL Corporation,C=US",
+        "issuer_organization": "SSL Corporation",
+        "san_dns": [],
+        "san_ip": [],
+        "not_before": "2025-05-29T19:49:45+00:00",
+        "not_after": "2035-05-27T19:49:44+00:00",
+        "expired": false,
+        "not_yet_valid": false,
+        "serial": "31eee88afb87cd9ef8336604743f9b27",
+        "sha256": "F1:5F:29:AB:EF:73:AA:4D:D9:AB:75:4B:AE:AE:36:85:BD:D3:87:4B:46:B5:25:07:11:77:62:86:85:71:80:26",
+        "self_signed": false,
+        "signature_algorithm": "sha384"
+      },
+      {
+        "subject": "CN=SSL.com TLS Transit ECC CA R2,O=SSL Corporation,C=US",
+        "issuer": "CN=SSL.com TLS ECC Root CA 2022,O=SSL Corporation,C=US",
+        "issuer_organization": "SSL Corporation",
+        "san_dns": [],
+        "san_ip": [],
+        "not_before": "2022-10-21T17:02:23+00:00",
+        "not_after": "2037-10-17T17:02:22+00:00",
+        "expired": false,
+        "not_yet_valid": false,
+        "serial": "604d8af8d00ba8748b955853172c5f2e",
+        "sha256": "5D:1B:C3:99:27:4E:64:9E:1C:72:69:7D:E9:1A:54:AD:72:50:88:C5:22:1C:B6:1E:17:EE:9C:29:0B:C4:2A:92",
+        "self_signed": false,
+        "signature_algorithm": "sha384"
+      },
+      {
+        "subject": "CN=SSL.com TLS ECC Root CA 2022,O=SSL Corporation,C=US",
+        "issuer": "CN=AAA Certificate Services,O=Comodo CA Limited,L=Salford,ST=Greater Manchester,C=GB",
+        "issuer_organization": "Comodo CA Limited",
+        "san_dns": [],
+        "san_ip": [],
+        "not_before": "2025-08-01T00:00:00+00:00",
+        "not_after": "2028-12-31T23:59:59+00:00",
+        "expired": false,
+        "not_yet_valid": false,
+        "serial": "173dca60ea9f8e1026dafcd72810e48e",
+        "sha256": "BA:06:D3:D3:E3:48:FC:E7:47:8C:C8:4B:42:2D:0E:63:8E:9E:22:1E:F1:A0:B5:3A:DC:14:CC:70:E0:4B:8A:B8",
+        "self_signed": false,
+        "signature_algorithm": "sha256"
+      }
+    ],
+    "trust": [
+      {
+        "runtime": "system/browser",
+        "store": "OpenSSL default paths",
+        "verdict": "trusted",
+        "reason": "chain verified against OpenSSL default paths"
+      },
+      {
+        "runtime": "python/requests",
+        "store": "certifi",
+        "verdict": "trusted",
+        "reason": "chain verified against certifi"
+      },
+      {
+        "runtime": "python/ssl",
+        "store": "ssl default verify paths",
+        "verdict": "trusted",
+        "reason": "chain verified against ssl default verify paths"
+      },
+      {
+        "runtime": "node",
+        "store": "Node built-in Mozilla CA (approximated by certifi)",
+        "verdict": "trusted",
+        "reason": "chain verified against Node built-in Mozilla CA (approximated by certifi)",
+        "approximate": true
+      },
+      {
+        "runtime": "git",
+        "store": "openssl default (openssl backend)",
+        "verdict": "trusted",
+        "reason": "chain verified against openssl default (openssl backend)"
+      }
+    ],
+    "notes": []
+  }
+}
