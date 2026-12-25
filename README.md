@@ -36,36 +36,9 @@
 
 </div>
 
-## Why whytls
+## What is whytls?
 
-The page loads in Chrome or Edge. The same host fails on the command line:
-
-```text
-# pip / Python
-pip._vendor.urllib3.exceptions.SSLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate
-
-# curl
-curl: (60) SSL certificate problem: unable to get local issuer certificate
-
-# git
-fatal: unable to access 'https://github.com/...': SSL certificate problem: unable to get local issuer certificate
-
-# Node.js / npm
-npm error code UNABLE_TO_GET_ISSUER_CERT_LOCALLY
-```
-
-curl works, npm fails. The URL is rarely the problem. The cause is spread across configuration sources that each client reads differently:
-
-- **Proxy source.** Browsers follow the system proxy (Windows WinINET, macOS system proxy, GNOME settings) or a PAC file. Most CLI tools only read `HTTPS_PROXY` / `https_proxy`, or their own config files.
-- **`NO_PROXY` rules.** curl/Git (libcurl), Python (`urllib`/requests), and npm parse `NO_PROXY` differently. The same rule can mean "bypass" for one client and "use the proxy" for another.
-- **CA trust stores.** TLS-inspecting proxies re-sign connections with a corporate root that IT installs in the OS trust store. Python/pip typically trust certifi, and Node.js trusts its built-in Mozilla bundle, neither of which contains that root by default.
-- **Silent workarounds.** `NODE_TLS_REJECT_UNAUTHORIZED=0`, npm `strict-ssl=false`, Git `http.sslVerify=false`, and pip `trusted-host` disable verification without making it obvious.
-
-| Scenario | What goes wrong | What whytls shows |
-| --- | --- | --- |
-| **Corporate TLS inspection** (Zscaler, Netskope, ...) | The browser trusts the corporate root from the OS store; `pip install` and `npm install` fail with `unable to get local issuer certificate`. | Which trust source each runtime uses, a read-only TLS handshake, a per-runtime verdict for the presented chain, and settings that turn verification off. |
-| **Split-tunnel VPN and divergent `NO_PROXY`** | `NO_PROXY` is `*`, a bare domain, a leading-dot suffix, a CIDR, or a `host:port` rule; curl and Git go direct while npm uses the proxy, or the reverse. | Each client's proxy/direct decision for the URL, and which clients disagree, with `--offline` and no network connection. |
-| **Windows system proxy vs. CLI environment** | The browser uses the WinINET proxy (often set by a local proxy client); PowerShell, Git Bash, or WSL have no `HTTPS_PROXY`, or a stale one pointing at a loopback port. | WinINET settings read read-only, compared with environment variables and Git/npm/pip configuration, flagging mismatches, OS-only proxies, PAC configuration, and unreachable loopback proxies (for example WSL2 NAT mode or containers). |
+**whytls** is a read-only, cross-platform command-line tool for Windows, Linux, and macOS. It diagnoses HTTPS proxy routing, `NO_PROXY` rules, and TLS CA trust side by side for `curl`, `git`, `pip`/Python, and Node/`npm`. One run shows which proxy each client would use, whether each client goes through the proxy or direct, which CA store each runtime trusts, and whether the certificate actually presented by the server is trusted by each of them.
 
 ## Quick Start
 
@@ -80,12 +53,24 @@ pip install git+https://github.com/jeeleonard9-art/whytls.git@v0.1.0
 > [!NOTE]
 > whytls is not yet published on PyPI. This command installs the `v0.1.0` tag directly from the GitHub repository.
 
-Three core commands:
+### Four ready-to-run commands
 
 ```bash
-whytls https://example.com         # scan configuration and run a read-only TLS handshake
-whytls --offline                   # inspect local proxy/CA configuration, no network sockets
-whytls https://example.com --json  # same diagnosis as a stable JSON document
+# 1. Diagnose a failing HTTPS URL: scan configuration, evaluate routing, run a read-only TLS handshake
+whytls https://example.com
+
+# 2. Audit local configuration with zero network access
+whytls --offline
+
+# 3. Machine-readable JSON for scripts, CI, or support tickets
+whytls https://example.com --json
+```
+
+**4. Windows PowerShell.** The same commands work in PowerShell. whytls reads the WinINET proxy settings from the registry and reports Git's TLS backend (`schannel` by default on Windows), so you can see whether the browser's system proxy and Git's Windows trust store differ from what `pip` and `npm` use:
+
+```powershell
+whytls https://pypi.org
+whytls --offline
 ```
 
 ### CLI reference
@@ -107,7 +92,81 @@ whytls [URL] [--offline] [--json] [--timeout SECONDS] [--no-color] [--version]
 
 If no `URL` is given, `whytls` performs a local scan and does not touch the network.
 
-Exit codes: `0` diagnostics completed, `2` invalid arguments, `1` unexpected internal error, `130` interrupted.
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Diagnostics completed |
+| `1` | Unexpected internal error |
+| `2` | Invalid arguments (bad URL, unsupported scheme, invalid timeout) |
+| `130` | Interrupted |
+
+## Why whytls?
+
+### The problem
+
+The page loads in Chrome or Edge. The same host fails on the command line:
+
+```text
+# pip / Python
+pip._vendor.urllib3.exceptions.SSLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate
+
+# curl
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+
+# git
+fatal: unable to access 'https://github.com/...': SSL certificate problem: unable to get local issuer certificate
+
+# Node.js / npm
+npm error code UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+```
+
+curl works, npm fails. The URL is rarely the problem. These are the four situations whytls is built for:
+
+| Pain point | What happens | What whytls shows |
+| --- | --- | --- |
+| **Browser works, CLI fails** | The same HTTPS URL opens in the browser but fails in `pip`, `git`, `curl`, or `npm` with `SSL: CERTIFICATE_VERIFY_FAILED` or `unable to get local issuer certificate`. | Proxy settings, routing decisions, and CA trust for each client in one report. |
+| **Corporate HTTPS inspection** | Proxies such as Zscaler or Netskope re-sign connections with a corporate root installed in the OS trust store. Python/pip typically trust certifi, Node can be pointed at extra CAs with `NODE_EXTRA_CA_CERTS`, and Git can use `http.sslCAInfo`, so each runtime may trust a different set of roots. | Which trust source each runtime uses, a read-only TLS handshake, a per-runtime verdict for the presented chain, and settings that turn verification off. |
+| **Local proxies, Windows WinINET, and WSL2 loopback** | A local proxy client (for example Clash) or a VPN sets the Windows system proxy that browsers use, while PowerShell, Git Bash, or WSL have no `HTTPS_PROXY`, or point at a `127.0.0.1` / `localhost` proxy that is not reachable from WSL2 NAT mode or a container. | WinINET settings read read-only and compared with environment variables and Git/npm/pip configuration, flagging mismatches, OS-only proxies, PAC configuration, and loopback proxy traps. |
+| **Divergent `NO_PROXY` semantics** | curl/Git (libcurl), Python (`urllib`/requests), and npm parse `NO_PROXY` differently, so in the same shell one tool connects and another fails. | Each client's proxy/direct decision for the URL, the rule that matched, and which clients disagree. |
+
+## Why try whytls?
+
+- **One command instead of a series of manual checks.** whytls reads proxy environment variables, the system proxy (Windows WinINET registry, macOS `scutil --proxy`, GNOME `gsettings`), Git, npm, and pip proxy configuration, and each runtime's CA trust source, then adds a read-only TLS handshake. Normally you would inspect these one by one with commands such as `env`, `git config`, `npm config`, `pip config`, and `openssl s_client`.
+- **Per-client `NO_PROXY` evaluation, not guesswork.** It evaluates `NO_PROXY` separately for curl, git, python/requests, and node/npm, using each client's own parsing rules, and reports the exact divergence.
+- **Windows support.** It reads the Windows WinINET proxy settings, including `ProxyOverride` entries such as `<local>`, counts trusted roots in the Windows `ROOT` store with `ssl.enum_certificates()`, distinguishes Git's `schannel` and `openssl` backends, and flags WSL2 loopback proxy traps.
+- **Strictly read-only, zero telemetry, redacted by default.** It changes nothing, so it is safe to run on locked-down corporate laptops. Proxy credentials, tokens, and authorization headers are masked by default, but hostnames and file paths are not, so review a report before pasting it into a GitHub issue or IT ticket.
+
+### Compared with common ad-hoc checks
+
+| Check | What it tells you | What it does not compare |
+| --- | --- | --- |
+| `curl -v` | How curl itself connects to one URL, including its proxy use and certificate verification. | Other clients' proxy settings, `NO_PROXY` rules, or CA stores. |
+| `openssl s_client` | The TLS handshake and certificate chain for one connection. | Which proxy or CA bundle curl, git, pip, or Node would use. |
+| `mitmproxy` | An intercepting proxy for inspecting and modifying HTTP/HTTPS traffic. | It is a proxy, not a diagnostic of your existing client configuration. |
+| `sslscan` | The TLS protocol versions and cipher suites a server supports. | Client-side proxy configuration or trust stores. |
+| **whytls** | Proxy sources, per-client `NO_PROXY` decisions, CA trust sources, and a per-runtime trust verdict, side by side. | It diagnoses only; it does not change configuration. |
+
+### How whytls compares
+
+The comparison below is based on each project's public README (and, for Network Doctor, its technical reference) as read on 2026-12-25. Where a capability is not described in those sources, the cell says "Not documented" rather than "No".
+
+| | `whytls` | [`proxydoc`](https://github.com/mmmmiss/proxydoc) | [`network-doctor`](https://github.com/heymaikol/network-doctor) | [`corporate-network-doctor`](https://github.com/NotSujanSharma/corporate-network-doctor) | [`ssl-configure-scripts`](https://github.com/duduke/ssl-configure-scripts) |
+| --- | --- | --- | --- | --- | --- |
+| Form | Python CLI | Go CLI (single static binary) | Go terminal UI (`netdoc`) | VS Code extension | Python scripts |
+| Primary purpose | Explain per-client HTTPS differences (proxy, `NO_PROXY`, CA) | Diagnose local proxy and TUN "split-brain" offline | General connectivity diagnosis (interfaces, DNS, TCP, TLS, HTTP, proxy, path MTU) | Configure developer tools to trust a corporate TLS-inspection root | Detect and configure CLI tools and libraries for SSL-inspecting devices |
+| Proxy sources | env, OS (WinINET, macOS `scutil`, GNOME), Git, npm, pip | OS proxy, TUN/routes, shell env and RC files, Git, npm/pnpm, Docker, pip | Environment proxy path (`HTTPS_PROXY` / `ALL_PROXY`) reported separately from native probes | OS proxy settings, VS Code, npm, Git, pip | Not documented as a diagnostic feature |
+| Per-client `NO_PROXY` comparison | Yes | Not documented (warns when `NO_PROXY` lacks a loopback bypass) | Not documented | Shows where proxies are set and whether they agree; per-client `NO_PROXY` semantics not documented | Not documented |
+| CA trust store comparison across runtimes | Yes | Out of scope (README states it does not check TLS handshakes) | Not documented | Finds the corporate root in the OS store and builds a combined bundle | Detects inspection setups in order to configure tools |
+| Live TLS handshake to a chosen URL | Yes (read-only; direct or via HTTP `CONNECT`) | No (explicitly out of scope) | Yes (TLS row with certificate verification) | Yes (checks whether certificates were re-signed by an inspection product) | Test suite uses a local HTTPS server signed by a test CA |
+| Changes configuration | Never | Never ("It never modifies any user config file") | Diagnostic; suggested commands are shown for the user to run | Yes, with preview, confirmation and undo | Yes (its purpose is configuration; `--dry-run` available) |
+| Redaction | On by default | Opt-in (`--redact`) | Saved reports may contain private details; review before sharing | Not documented | Not documented |
+| License | MIT | MIT | Apache-2.0 | MIT | Not stated in the README |
+
+These tools address different needs. `proxydoc` goes deeper on TUN/routing and toolchain proxy origins; Network Doctor covers the wider network path; Corporate Network Doctor and `ssl-configure-scripts` apply fixes. `whytls` focuses on explaining why clients disagree, without changing anything, so it can be run before deciding whether and how to change a configuration.
+
+Notes:
+- Another repository, [TrustDec/proxydoc](https://github.com/TrustDec/proxydoc), is also named `proxydoc`. It is a Rust tool whose README describes proxy diagnostics, latency tests and proxy management, including auto-repair and turning proxies on or off across tools. The table above refers to `mmmmiss/proxydoc`.
+- `ns-toconnor/ssl-configure-script` (singular) is a separate Netskope-oriented project and was not used for this table.
+
 
 ## Live Demo
 
@@ -162,6 +221,7 @@ Target: https://api.corp.example    Mode: offline (no network access)    Platfor
 ```
 
 curl, Git, and python/requests treat `*` as "bypass everything"; node/npm does not, so it still uses the proxy. The proxy credentials appear as `***:***`.
+
 
 <details>
 <summary>Full output of the <code>NO_PROXY='*'</code> divergence run</summary>
@@ -705,6 +765,7 @@ whytls is read-only: it never modifies configuration and sends no telemetry.
 
 </details>
 
+
 The Windows output was captured on the GitHub Actions `windows-latest` runner and saved as the `whytls-windows-example-output` artifact. Line endings were normalized from CRLF to LF.
 
 ## Support Matrix
@@ -719,27 +780,6 @@ Legend: **Yes** = inspected or evaluated by `whytls`; **Partial** = read for com
 | pip / Python | Yes (environment + pip `proxy` / `PIP_PROXY`) | Yes (Python `urllib`/requests semantics) | Yes (certifi, `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, pip `cert`) | Yes (`python/requests` and `python/ssl`) |
 | Node.js / npm | Yes (environment + npm `proxy` / `https-proxy`) | Yes (npm semantics) | Yes (built-in Mozilla bundle, `NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, npm `cafile`) | Yes (Node built-in bundle, approximated by certifi) |
 
-### How whytls compares
-
-The comparison below is based on each project's public README (and, for Network Doctor, its technical reference) as read on 2026-12-25. Where a capability is not described in those sources, the cell says "Not documented" rather than "No".
-
-| | `whytls` | [`proxydoc`](https://github.com/mmmmiss/proxydoc) | [`network-doctor`](https://github.com/heymaikol/network-doctor) | [`corporate-network-doctor`](https://github.com/NotSujanSharma/corporate-network-doctor) | [`ssl-configure-scripts`](https://github.com/duduke/ssl-configure-scripts) |
-| --- | --- | --- | --- | --- | --- |
-| Form | Python CLI | Go CLI (single static binary) | Go terminal UI (`netdoc`) | VS Code extension | Python scripts |
-| Primary purpose | Explain per-client HTTPS differences (proxy, `NO_PROXY`, CA) | Diagnose local proxy and TUN "split-brain" offline | General connectivity diagnosis (interfaces, DNS, TCP, TLS, HTTP, proxy, path MTU) | Configure developer tools to trust a corporate TLS-inspection root | Detect and configure CLI tools and libraries for SSL-inspecting devices |
-| Proxy sources | env, OS (WinINET, macOS `scutil`, GNOME), Git, npm, pip | OS proxy, TUN/routes, shell env and RC files, Git, npm/pnpm, Docker, pip | Environment proxy path (`HTTPS_PROXY` / `ALL_PROXY`) reported separately from native probes | OS proxy settings, VS Code, npm, Git, pip | Not documented as a diagnostic feature |
-| Per-client `NO_PROXY` comparison | Yes | Not documented (warns when `NO_PROXY` lacks a loopback bypass) | Not documented | Shows where proxies are set and whether they agree; per-client `NO_PROXY` semantics not documented | Not documented |
-| CA trust store comparison across runtimes | Yes | Out of scope (README states it does not check TLS handshakes) | Not documented | Finds the corporate root in the OS store and builds a combined bundle | Detects inspection setups in order to configure tools |
-| Live TLS handshake to a chosen URL | Yes (read-only; direct or via HTTP `CONNECT`) | No (explicitly out of scope) | Yes (TLS row with certificate verification) | Yes (checks whether certificates were re-signed by an inspection product) | Test suite uses a local HTTPS server signed by a test CA |
-| Changes configuration | Never | Never ("It never modifies any user config file") | Diagnostic; suggested commands are shown for the user to run | Yes, with preview, confirmation and undo | Yes (its purpose is configuration; `--dry-run` available) |
-| Redaction | On by default | Opt-in (`--redact`) | Saved reports may contain private details; review before sharing | Not documented | Not documented |
-| License | MIT | MIT | Apache-2.0 | MIT | Not stated in the README |
-
-These tools address different needs. `proxydoc` goes deeper on TUN/routing and toolchain proxy origins; Network Doctor covers the wider network path; Corporate Network Doctor and `ssl-configure-scripts` apply fixes. `whytls` focuses on explaining why clients disagree, without changing anything, so it can be run before deciding whether and how to change a configuration.
-
-Notes:
-- Another repository, [TrustDec/proxydoc](https://github.com/TrustDec/proxydoc), is also named `proxydoc`. It is a Rust tool whose README describes proxy diagnostics, latency tests and proxy management, including auto-repair and turning proxies on or off across tools. The table above refers to `mmmmiss/proxydoc`.
-- `ns-toconnor/ssl-configure-script` (singular) is a separate Netskope-oriented project and was not used for this table.
 
 ## Privacy
 
@@ -752,6 +792,16 @@ Notes:
 > - **Automatic credential redaction.** Credentials in proxy URLs (`user:pass@`), `Bearer`/`Basic` tokens, `Authorization` / `Proxy-Authorization` headers, API keys and common token formats are masked as `***` in text output, `--json` output and error messages, including internal errors.
 
 Review any report before sharing it publicly; hostnames and file paths are part of the diagnosis and are not masked.
+
+## Limitations & Non-Goals
+
+Current boundaries of v0.1.0:
+
+- **No live TLS probe through SOCKS proxies yet.** whytls detects and reports SOCKS proxy configuration, but the TLS probe supports only direct connections and HTTP `CONNECT` tunnels.
+- **No PAC JavaScript execution.** whytls detects and displays the PAC URL (`AutoConfigURL` on Windows), but does not execute PAC JavaScript.
+- **Redaction edge case with a malformed single slash.** A mistyped proxy value such as `http:/alice:s3cr3t` (one slash after the scheme, no `@`) is not redacted by v0.1.0. This is a known redaction boundary planned to be fixed in v0.1.1.
+- **Not yet on PyPI.** Install from the GitHub `v0.1.0` tag for now. PyPI publication is waiting on broader real-world Windows network verification.
+- **Intentionally read-only (non-goal).** whytls will never modify your registry, environment variables, Git/npm/pip configuration files, or system certificate stores.
 
 ## Roadmap
 
