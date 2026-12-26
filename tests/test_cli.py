@@ -25,7 +25,8 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as ei:
         cli.main(["--version"])
     assert ei.value.code == 0
-    assert "whytls 0.1.0" in capsys.readouterr().out
+    from whytls import __version__
+    assert f"whytls {__version__}" in capsys.readouterr().out
 
 
 def test_offline_text(capsys):

@@ -35,10 +35,10 @@
 ## Quick Start
 
 ```bash
-pip install git+https://github.com/jeeleonard9-art/whytls.git@v0.1.0
+pip install git+https://github.com/jeeleonard9-art/whytls.git@v0.1.1
 ```
 
-Not on PyPI yet — installs the v0.1.0 tag directly from GitHub. Requires Python 3.9+; dependencies: `cryptography`, `certifi`.
+Not on PyPI yet — installs the v0.1.1 tag directly from GitHub. Requires Python 3.9+; dependencies: `cryptography`, `certifi`.
 
 ```bash
 whytls https://example.com         # diagnose a failing HTTPS URL
@@ -224,11 +224,11 @@ whytls [URL] [--offline] [--json] [--timeout SECONDS] [--strict|--check] [--no-c
 - **Redacted by default:** proxy credentials, tokens, API keys, and authorization headers are masked as `***` in text, JSON, and errors.
 - **Before sharing:** hostnames and file paths are not masked, so review a report before posting it.
 
-**Limitations in v0.1.0**
+**Limitations in v0.1.1**
 
 - `socks4://` proxies are not supported by the TLS probe yet; use `socks5://` or `socks5h://`.
 - PAC URLs (`AutoConfigURL`) are detected and displayed, but PAC JavaScript is not executed.
-- Not on PyPI yet; install from the GitHub `v0.1.0` tag.
+- Not on PyPI yet; install from the GitHub `v0.1.1` tag.
 - Intentionally non-mutating: whytls diagnoses and never fixes configuration.
 
 **Roadmap**

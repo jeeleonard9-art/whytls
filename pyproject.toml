@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "whytls"
-version = "0.1.0"
+version = "0.1.1"
 description = "Read-only CLI that explains why the same HTTPS URL works in your browser but fails in curl, git, pip, and Node — comparing proxy decisions, NO_PROXY rules, and CA trust stores side by side."
 readme = "README.md"
 requires-python = ">=3.9"
