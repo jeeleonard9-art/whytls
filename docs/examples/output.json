@@ -1,10 +1,11 @@
 {
   "schema_version": "1.0",
   "tool": "whytls",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "offline": false,
   "platform": "Linux",
   "wsl": false,
+  "tun_adapters": [],
   "target": {
     "url": "https://example.com",
     "scheme": "https",
@@ -271,6 +272,8 @@
         "reason": "chain verified against openssl default (openssl backend)"
       }
     ],
-    "notes": []
+    "notes": [],
+    "chain_complete": true,
+    "leaf_only": false
   }
 }

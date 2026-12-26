@@ -22,6 +22,7 @@ from .certstore import (
     der_to_pem,
     export_windows_ca_bundle,
     export_windows_certificates,
+    verify_cert_chain_windows,
 )
 from .console import (
     TerminalEncodingInfo,
@@ -51,6 +52,7 @@ from .wininet import (
     parse_proxy_server,
     read_wininet_settings,
 )
+from .tun import classify_tun_adapters, detect_windows_tun_adapters
 from .wsl import (
     WslInfo,
     WslProxyConflict,
@@ -75,9 +77,11 @@ __all__ = [
     "WinInetSettings",
     "WslInfo",
     "WslProxyConflict",
+    "classify_tun_adapters",
     "configure_utf8_streams",
     "der_to_pem",
     "detect_terminal_encoding",
+    "detect_windows_tun_adapters",
     "detect_wsl",
     "detect_wsl_proxy_conflicts",
     "diagnose_git_ssl_backend",
@@ -99,4 +103,5 @@ __all__ = [
     "safe_error",
     "safe_write",
     "sanitize_for_encoding",
+    "verify_cert_chain_windows",
 ]

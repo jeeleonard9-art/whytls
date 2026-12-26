@@ -36,6 +36,7 @@ from .windows.certstore import (  # noqa: F401
     der_to_pem,
     export_windows_ca_bundle,
     export_windows_certificates,
+    verify_cert_chain_windows,
 )
 from .windows.console import (  # noqa: F401
     TerminalEncodingInfo,
@@ -55,6 +56,10 @@ from .windows.git_backend import (  # noqa: F401
     inspect_windows_path,
     parse_git_config_text,
     read_git_config,
+)
+from .windows.tun import (  # noqa: E402,F401
+    classify_tun_adapters,
+    detect_windows_tun_adapters,
 )
 from .windows.wininet import (  # noqa: F401
     INTERNET_SETTINGS_KEY,

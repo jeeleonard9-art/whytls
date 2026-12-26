@@ -262,7 +262,11 @@ def trust_candidates(ca: Dict[str, object], env: Dict[str, str]) -> List[Dict[st
     """
     out: List[Dict[str, object]] = []
     system = ca["system"]  # type: ignore[index]
-    out.append({"runtime": "system/browser", "store": system["store"], "kind": "default", "paths": []})
+    is_win_sys = str(system.get("platform") or "") == "Windows"
+    sys_cand: Dict[str, object] = {"runtime": "system/browser", "store": system["store"], "kind": "default", "paths": []}
+    if is_win_sys:
+        sys_cand["windows_store"] = True
+    out.append(sys_cand)
 
     py = ca["python"]  # type: ignore[index]
     src = py["requests_bundle_source"]
@@ -281,7 +285,10 @@ def trust_candidates(ca: Dict[str, object], env: Dict[str, str]) -> List[Dict[st
     elif str(node.get("NODE_USE_SYSTEM_CA") or "").lower() in ("1", "true"):
         paths = []
         extra = env.get("NODE_EXTRA_CA_CERTS")
-        out.append({"runtime": "node", "store": "system CA (NODE_USE_SYSTEM_CA)", "kind": "default", "paths": paths})
+        node_cand: Dict[str, object] = {"runtime": "node", "store": "system CA (NODE_USE_SYSTEM_CA)", "kind": "default", "paths": paths}
+        if is_win_sys:
+            node_cand["windows_store"] = True
+        out.append(node_cand)
     else:
         # Node bundles Mozilla roots; certifi is the closest redistributable equivalent.
         paths = []
@@ -314,7 +321,10 @@ def trust_candidates(ca: Dict[str, object], env: Dict[str, str]) -> List[Dict[st
         if cainfo:
             out.append({"runtime": "git", "store": "http.sslCAInfo", "kind": "file", "paths": [cainfo]})
         elif backend in ("schannel", "secure-transport"):
-            out.append({"runtime": "git", "store": "%s (system store)" % backend, "kind": "default", "paths": []})
+            git_cand: Dict[str, object] = {"runtime": "git", "store": "%s (system store)" % backend, "kind": "default", "paths": []}
+            if backend == "schannel":
+                git_cand["windows_store"] = True
+            out.append(git_cand)
         else:
             out.append({"runtime": "git", "store": "openssl default (%s backend)" % (backend or "openssl"), "kind": "default", "paths": []})
     return out

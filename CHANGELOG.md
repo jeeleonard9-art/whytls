@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-27
+
+### Added
+
+- Read-only Windows CryptoAPI / Schannel certificate chain verification
+  (`verify_cert_chain_windows` via `crypt32.dll` `CertGetCertificateChain` and
+  `CertVerifyCertificateChainPolicy`) to avoid false `untrusted` verdicts caused
+  by Windows on-demand root certificate downloads (`authroot`).
+- Read-only TUN / VPN virtual network adapter detection across Windows
+  (`iphlpapi.dll` `GetAdaptersAddresses`), Linux (`/sys/class/net`), and macOS
+  (`socket.if_nameindex`), surfacing a clear notice in Summary, Client Routing,
+  and `--json` (`tun_adapters`) when active TUN/VPN adapters (such as Clash /
+  Meta / Mihomo / sing-box / Wintun / WireGuard / Tailscale) may intercept
+  traffic even when no app-level proxy is configured.
+- GitHub Actions PyPI Trusted Publishing (OIDC) workflow
+  (`.github/workflows/publish.yml`, manual `workflow_dispatch`, no API token).
+
+### Fixed
+
+- Fixed false `untrusted` verdicts on Windows for `system/browser`,
+  `git` (`schannel`), and `python/ssl` when `ssl.enum_certificates("ROOT")`
+  returns only locally cached roots; falls back to `unknown` instead of false
+  `untrusted` when full system chain verification is unavailable, and clearly
+  notes leaf-only chains on Python `< 3.13`.
+- Fixed credential redaction mangling tool-generated PowerShell `Suggested fix`
+  templates (`$env:HTTPS_PROXY`, `Env:...`, `Cert:\CurrentUser\Root`) into
+  `***` while keeping real user credentials 100% redacted.
+- Deduplicated repeated `loopback-proxy` INFO findings pointing to the same
+  loopback `host:port` across `http`, `https`, and `ftp` into a single merged
+  finding.
+
 ## [0.1.1] - 2026-12-26
 
 ### Added

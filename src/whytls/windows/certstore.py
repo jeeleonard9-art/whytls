@@ -186,3 +186,382 @@ def export_windows_ca_bundle(
     Returns an empty string when the stores are unavailable.
     """
     return export_windows_certificates(stores, enum_certificates, deduplicate, platform).pem_bundle
+
+# --------------------------------------------------------------------------
+# 3. Read-only Windows CryptoAPI / Schannel certificate chain verification
+# --------------------------------------------------------------------------
+
+_X509_ASN_ENCODING = 0x00000001
+_PKCS_7_ASN_ENCODING = 0x00010000
+_CERT_ENCODING = _X509_ASN_ENCODING | _PKCS_7_ASN_ENCODING  # 0x00010001
+_CERT_STORE_PROV_MEMORY = 2
+_CERT_STORE_ADD_USE_EXISTING = 2
+_CERT_CHAIN_POLICY_SSL = 4
+_AUTHTYPE_SERVER = 2
+
+_CRYPTOAPI_ERRORS = {
+    0x800B0101: "certificate has expired or is not yet valid",
+    0x800B0102: "certificate validity period nesting is invalid",
+    0x800B0109: "certificate chain terminates in an untrusted root",
+    0x800B010A: "certificate chain could not be built to a trusted root (partial chain)",
+    0x800B010C: "certificate has been revoked",
+    0x800B010D: "certificate chain terminates in a test root that is not trusted",
+    0x800B010F: "certificate name does not match the requested host name",
+    0x800B0110: "certificate is not valid for the requested usage",
+    0x80092012: "revocation status could not be checked",
+    0x80092013: "revocation server was offline",
+    0x80096004: "certificate signature is invalid",
+    0x80096010: "certificate signature is invalid",
+}
+
+
+def _format_cryptoapi_error(error_status: int) -> str:
+    """Describe a CryptoAPI / Schannel chain policy error code."""
+    code = int(error_status) & 0xFFFFFFFF
+    detail = _CRYPTOAPI_ERRORS.get(code)
+    if detail is None:
+        return "Windows CryptoAPI rejected the certificate chain (error 0x%08X)" % code
+    return "%s (error 0x%08X)" % (detail, code)
+
+
+def _chain_result(
+    verdict: str,
+    reason: str,
+    chain_ders: Optional[List[bytes]] = None,
+    error_status: int = 0,
+) -> Dict[str, Any]:
+    return {
+        "verdict": verdict,
+        "reason": reason,
+        "chain_ders": list(chain_ders or []),
+        "error_status": int(error_status),
+    }
+
+
+def _cryptoapi_structs() -> Dict[str, Any]:
+    """Build 32/64-bit safe ctypes structures. Pointers are always c_void_p."""
+    import ctypes
+
+    # Fixed 32-bit widths so layouts match Windows even when inspected elsewhere.
+    dword = ctypes.c_uint32
+    boolean = ctypes.c_int32
+    ptr = ctypes.c_void_p
+
+    class CERT_CONTEXT(ctypes.Structure):
+        _fields_ = [
+            ("dwCertEncodingType", dword),
+            ("pbCertEncoded", ptr),
+            ("cbCertEncoded", dword),
+            ("pCertInfo", ptr),
+            ("hCertStore", ptr),
+        ]
+
+    class CERT_TRUST_STATUS(ctypes.Structure):
+        _fields_ = [
+            ("dwErrorStatus", dword),
+            ("dwInfoStatus", dword),
+        ]
+
+    class CERT_CHAIN_ELEMENT(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("pCertContext", ctypes.POINTER(CERT_CONTEXT)),
+            ("TrustStatus", CERT_TRUST_STATUS),
+            ("pRevocationInfo", ptr),
+            ("pIssuanceUsage", ptr),
+            ("pApplicationUsage", ptr),
+            ("pwszExtendedErrorInfo", ptr),
+        ]
+
+    class CERT_SIMPLE_CHAIN(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("TrustStatus", CERT_TRUST_STATUS),
+            ("cElement", dword),
+            ("rgpElement", ctypes.POINTER(ctypes.POINTER(CERT_CHAIN_ELEMENT))),
+            ("pTrustListInfo", ptr),
+            ("fHasRevocationFreshnessTime", boolean),
+            ("dwRevocationFreshnessTime", dword),
+        ]
+
+    class CERT_CHAIN_CONTEXT(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("TrustStatus", CERT_TRUST_STATUS),
+            ("cChain", dword),
+            ("rgpChain", ctypes.POINTER(ctypes.POINTER(CERT_SIMPLE_CHAIN))),
+            ("cLowerQualityChainContext", dword),
+            ("rgpLowerQualityChainContext", ptr),
+            ("fHasRevocationFreshnessTime", boolean),
+            ("dwRevocationFreshnessTime", dword),
+            ("dwCreateFlags", dword),
+            ("ChainId", ctypes.c_ubyte * 16),
+        ]
+
+    class CERT_ENHKEY_USAGE(ctypes.Structure):
+        _fields_ = [
+            ("cUsageIdentifier", dword),
+            ("rgpszUsageIdentifier", ptr),
+        ]
+
+    class CERT_USAGE_MATCH(ctypes.Structure):
+        _fields_ = [
+            ("dwType", dword),
+            ("Usage", CERT_ENHKEY_USAGE),
+        ]
+
+    class CERT_CHAIN_PARA(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("RequestedUsage", CERT_USAGE_MATCH),
+            ("RequestedIssuancePolicy", CERT_USAGE_MATCH),
+            ("dwUrlRetrievalTimeout", dword),
+            ("fCheckRevocationFreshnessTime", boolean),
+            ("dwRevocationFreshnessTime", dword),
+            ("pftCacheResync", ptr),
+            ("pStrongSignPara", ptr),
+            ("dwStrongSignFlags", dword),
+        ]
+
+    class CERT_CHAIN_POLICY_PARA(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("dwFlags", dword),
+            ("pvExtraPolicyPara", ptr),
+        ]
+
+    class CERT_CHAIN_POLICY_STATUS(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("dwError", dword),
+            ("lChainIndex", ctypes.c_int32),
+            ("lElementIndex", ctypes.c_int32),
+            ("pvExtraPolicyStatus", ptr),
+        ]
+
+    class SSL_EXTRA_CERT_CHAIN_POLICY_PARA(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", dword),
+            ("dwAuthType", dword),
+            ("fdwChecks", dword),
+            ("pwszServerName", ptr),
+        ]
+
+    return {
+        "CERT_CONTEXT": CERT_CONTEXT,
+        "CERT_CHAIN_ELEMENT": CERT_CHAIN_ELEMENT,
+        "CERT_SIMPLE_CHAIN": CERT_SIMPLE_CHAIN,
+        "CERT_CHAIN_CONTEXT": CERT_CHAIN_CONTEXT,
+        "CERT_CHAIN_PARA": CERT_CHAIN_PARA,
+        "CERT_CHAIN_POLICY_PARA": CERT_CHAIN_POLICY_PARA,
+        "CERT_CHAIN_POLICY_STATUS": CERT_CHAIN_POLICY_STATUS,
+        "SSL_EXTRA_CERT_CHAIN_POLICY_PARA": SSL_EXTRA_CERT_CHAIN_POLICY_PARA,
+    }
+
+
+def _bind_crypt32(crypt32: Any) -> None:
+    import ctypes
+
+    ptr = ctypes.c_void_p
+    dword = ctypes.c_uint32
+    crypt32.CertCreateCertificateContext.argtypes = [dword, ptr, dword]
+    crypt32.CertCreateCertificateContext.restype = ptr
+    crypt32.CertOpenStore.argtypes = [ptr, dword, ptr, dword, ptr]
+    crypt32.CertOpenStore.restype = ptr
+    crypt32.CertAddEncodedCertificateToStore.argtypes = [
+        ptr, dword, ptr, dword, dword, ptr,
+    ]
+    crypt32.CertAddEncodedCertificateToStore.restype = ctypes.c_int32
+    crypt32.CertGetCertificateChain.argtypes = [
+        ptr, ptr, ptr, ptr, ptr, dword, ptr, ptr,
+    ]
+    crypt32.CertGetCertificateChain.restype = ctypes.c_int32
+    crypt32.CertVerifyCertificateChainPolicy.argtypes = [ptr, ptr, ptr, ptr]
+    crypt32.CertVerifyCertificateChainPolicy.restype = ctypes.c_int32
+    crypt32.CertFreeCertificateChain.argtypes = [ptr]
+    crypt32.CertFreeCertificateChain.restype = None
+    crypt32.CertFreeCertificateContext.argtypes = [ptr]
+    crypt32.CertFreeCertificateContext.restype = ctypes.c_int32
+    crypt32.CertCloseStore.argtypes = [ptr, dword]
+    crypt32.CertCloseStore.restype = ctypes.c_int32
+
+
+def _extract_chain_ders(chain_ctx_ptr: Any, structs: Dict[str, Any]) -> List[bytes]:
+    import ctypes
+
+    ders: List[bytes] = []
+    if not chain_ctx_ptr:
+        return ders
+    chain_ctx = ctypes.cast(
+        chain_ctx_ptr, ctypes.POINTER(structs["CERT_CHAIN_CONTEXT"])
+    ).contents
+    if not chain_ctx.cChain or not chain_ctx.rgpChain:
+        return ders
+    simple_ptr = chain_ctx.rgpChain[0]
+    if not simple_ptr:
+        return ders
+    simple = simple_ptr.contents
+    if not simple.cElement or not simple.rgpElement:
+        return ders
+    for index in range(int(simple.cElement)):
+        element_ptr = simple.rgpElement[index]
+        if not element_ptr:
+            continue
+        cert_ptr = element_ptr.contents.pCertContext
+        if not cert_ptr:
+            continue
+        cert = cert_ptr.contents
+        if not cert.pbCertEncoded or not cert.cbCertEncoded:
+            continue
+        ders.append(ctypes.string_at(cert.pbCertEncoded, cert.cbCertEncoded))
+    return ders
+
+
+def verify_cert_chain_windows(
+    leaf_der: bytes,
+    intermediates_der: Sequence[bytes] = (),
+    hostname: str = "",
+) -> Dict[str, Any]:
+    """Verify *leaf_der* with Windows CryptoAPI / Schannel chain policy.
+
+    Read-only: intermediate certificates are added only to a temporary
+    in-memory store. Returns a dict with verdict, reason, chain_ders and
+    error_status, and never raises.
+    """
+    if sys.platform != "win32":
+        return _chain_result(
+            "unknown",
+            "Windows CryptoAPI verification is only available on Windows",
+        )
+    if not isinstance(leaf_der, (bytes, bytearray)) or not leaf_der:
+        return _chain_result("unknown", "empty or invalid leaf certificate DER bytes")
+
+    leaf_ctx = None
+    h_store = None
+    chain_ctx_ptr = None
+    crypt32 = None
+    try:
+        import ctypes
+
+        structs = _cryptoapi_structs()
+        crypt32 = ctypes.WinDLL("crypt32.dll", use_last_error=True)
+        _bind_crypt32(crypt32)
+
+        leaf_bytes = bytes(leaf_der)
+        leaf_buf = ctypes.create_string_buffer(leaf_bytes, len(leaf_bytes))
+        leaf_ctx = crypt32.CertCreateCertificateContext(
+            _CERT_ENCODING, ctypes.cast(leaf_buf, ctypes.c_void_p), len(leaf_bytes)
+        )
+        if not leaf_ctx:
+            return _chain_result(
+                "unknown", "CertCreateCertificateContext failed for the leaf certificate"
+            )
+
+        intermediates: List[bytes] = []
+        if intermediates_der:
+            for item in intermediates_der:
+                if isinstance(item, (bytes, bytearray)) and item:
+                    intermediates.append(bytes(item))
+        if intermediates:
+            h_store = crypt32.CertOpenStore(
+                ctypes.c_void_p(_CERT_STORE_PROV_MEMORY), 0, None, 0, None
+            )
+            if not h_store:
+                return _chain_result(
+                    "unknown", "CertOpenStore failed for the in-memory certificate store"
+                )
+            for der in intermediates:
+                buf = ctypes.create_string_buffer(der, len(der))
+                crypt32.CertAddEncodedCertificateToStore(
+                    h_store,
+                    _CERT_ENCODING,
+                    ctypes.cast(buf, ctypes.c_void_p),
+                    len(der),
+                    _CERT_STORE_ADD_USE_EXISTING,
+                    None,
+                )
+
+        chain_para = structs["CERT_CHAIN_PARA"]()
+        chain_para.cbSize = ctypes.sizeof(chain_para)
+        chain_out = ctypes.c_void_p()
+        ok = crypt32.CertGetCertificateChain(
+            None,
+            leaf_ctx,
+            None,
+            h_store,
+            ctypes.byref(chain_para),
+            0,
+            None,
+            ctypes.byref(chain_out),
+        )
+        chain_ctx_ptr = chain_out.value
+        if not ok or not chain_ctx_ptr:
+            return _chain_result("unknown", "CertGetCertificateChain failed")
+
+        chain_ders = _extract_chain_ders(chain_ctx_ptr, structs)
+
+        hostname_buf = None
+        ssl_para = structs["SSL_EXTRA_CERT_CHAIN_POLICY_PARA"]()
+        ssl_para.cbSize = ctypes.sizeof(ssl_para)
+        ssl_para.dwAuthType = _AUTHTYPE_SERVER
+        ssl_para.fdwChecks = 0
+        if hostname:
+            hostname_buf = ctypes.create_unicode_buffer(str(hostname))
+            ssl_para.pwszServerName = ctypes.cast(hostname_buf, ctypes.c_void_p)
+        else:
+            ssl_para.pwszServerName = None
+
+        policy_para = structs["CERT_CHAIN_POLICY_PARA"]()
+        policy_para.cbSize = ctypes.sizeof(policy_para)
+        policy_para.dwFlags = 0
+        policy_para.pvExtraPolicyPara = ctypes.cast(
+            ctypes.byref(ssl_para), ctypes.c_void_p
+        )
+
+        policy_status = structs["CERT_CHAIN_POLICY_STATUS"]()
+        policy_status.cbSize = ctypes.sizeof(policy_status)
+        verified = crypt32.CertVerifyCertificateChainPolicy(
+            ctypes.c_void_p(_CERT_CHAIN_POLICY_SSL),
+            chain_ctx_ptr,
+            ctypes.byref(policy_para),
+            ctypes.byref(policy_status),
+        )
+        # Keep the host-name buffer alive until the policy call returns.
+        _ = hostname_buf
+        if not verified:
+            return _chain_result(
+                "unknown", "CertVerifyCertificateChainPolicy failed", chain_ders
+            )
+        error_status = int(policy_status.dwError)
+        if error_status == 0:
+            return _chain_result(
+                "trusted",
+                "verified by Windows CryptoAPI / Schannel",
+                chain_ders,
+                0,
+            )
+        return _chain_result(
+            "untrusted",
+            _format_cryptoapi_error(error_status),
+            chain_ders,
+            error_status,
+        )
+    except Exception as exc:
+        return _chain_result("unknown", safe_error(exc))
+    finally:
+        if crypt32 is not None:
+            try:
+                if chain_ctx_ptr:
+                    crypt32.CertFreeCertificateChain(chain_ctx_ptr)
+            except Exception:
+                pass
+            try:
+                if leaf_ctx:
+                    crypt32.CertFreeCertificateContext(leaf_ctx)
+            except Exception:
+                pass
+            try:
+                if h_store:
+                    crypt32.CertCloseStore(h_store, 0)
+            except Exception:
+                pass

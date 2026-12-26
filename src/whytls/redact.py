@@ -506,13 +506,98 @@ def _register_bare_credentials(token: str) -> None:
             register_secret(pwd)
 
 
+_PS_LIKE_CRED_RE = re.compile(
+    r"^(?:\$?env:|(?:cert|variable|alias|function|hkcu|hklm|hkcr|hku|hkcc):\\?)(.+)$",
+    re.IGNORECASE,
+)
+
+
+def _mask_powershell_like_or_bare(token: str) -> str:
+    """Mask a bare credential, keeping a PowerShell provider prefix visible.
+
+    Returning MASK for env:s3cr3t makes extract_userinfo treat the whole value
+    as user:password, and the scanner then registers env as a secret, which
+    mangles ordinary words such as environment. Keeping the provider prefix
+    avoids that while still removing the secret tail.
+    """
+    m = _PS_LIKE_CRED_RE.match(token)
+    _register_powershell_like_or_bare(token)
+    if m:
+        return token[: m.start(1)] + MASK
+    return MASK
+
+
+def _register_powershell_like_or_bare(token: str) -> None:
+    """Register a scrubbed bare token without poisoning shared prefixes.
+
+    For PowerShell-looking values such as ``$env:s3cr3t``, ``env:s3cr3t`` or
+    ``cert:\\s3cr3t``, only the secret tail is registered so later output of
+    legitimate ``$env:HTTPS_PROXY`` / ``Cert:\\CurrentUser\\Root`` stays intact.
+    """
+    m = _PS_LIKE_CRED_RE.match(token)
+    if m:
+        # fragments=False: splitting "$env:s3cr3t" on ":" would register "$env"
+        # and later mask legitimate "$env:HTTPS_PROXY" suggested fixes.
+        register_secret(token, fragments=False)
+        tail = (m.group(1) or "").lstrip("\\")
+        if tail:
+            register_secret(tail)
+        return
+    _register_bare_credentials(token)
+
+
+# PowerShell environment references are safe only for names whytls itself
+# emits (Suggested fix templates and env:<NAME> source labels). Arbitrary
+# "$env:<anything>" / "env:<anything>" values are treated as credentials.
+_PS_SAFE_ENV_NAMES = frozenset(n.lower() for n in (
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
+    "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS", "NODE_USE_SYSTEM_CA", "NODE_TLS_REJECT_UNAUTHORIZED",
+    "PIP_PROXY", "PIP_CERT", "PIP_TRUSTED_HOST",
+    "GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSL_BACKEND",
+    "NPM_CONFIG_PROXY", "NPM_CONFIG_HTTPS_PROXY", "NPM_CONFIG_CAFILE",
+    "AWS_CA_BUNDLE", "DENO_CERT", "CARGO_HTTP_CAINFO",
+))
+# Exact safe glob used by the proxy-mismatch Suggested fix: Get-ChildItem Env:*PROXY*
+_PS_SAFE_ENV_GLOBS = frozenset({"*proxy*"})
+_PS_ENV_VAR_RE = re.compile(r"^(\$?)env:([A-Za-z_*][A-Za-z0-9_*]*)$", re.IGNORECASE)
+
+# Standard Windows certificate-store provider paths only.
+_PS_CERT_STORES = ("Root", "CA", "My", "AuthRoot", "TrustedPeople", "TrustedPublisher")
+_PS_CERT_PATHS = frozenset(
+    p.lower()
+    for loc in ("CurrentUser", "LocalMachine")
+    for p in ("Cert:\\" + loc, *("Cert:\\%s\\%s" % (loc, s) for s in _PS_CERT_STORES))
+)
+
+
+def _ps_env_ref_is_safe(token: str) -> bool:
+    """True for $env:NAME / env:NAME / Env:*PROXY* with an allowlisted NAME."""
+    m = _PS_ENV_VAR_RE.match(token)
+    if not m:
+        return False
+    name = m.group(2).lower()
+    return name in _PS_SAFE_ENV_NAMES or name in _PS_SAFE_ENV_GLOBS
+
+
+def _ps_cert_path_is_safe(token: str) -> bool:
+    """True only for allowlisted Cert:\\ store paths (optional trailing backslash)."""
+    t = token[:-1] if token.endswith("\\") and len(token) > 1 else token
+    return t.lower() in _PS_CERT_PATHS
+
+
 def _bare_colon_token_is_safe(token: str) -> bool:
     """True if a schemeless token containing ':' is not a bare credential."""
     if token.endswith(":"):
         return True  # prose label such as "Error:" / "Status:"
     label = token.split(":", 1)[0].lower()
+    if label == "env":
+        # Source labels such as env:https_proxy are safe; env:<secret> is not.
+        return _ps_env_ref_is_safe(token)
     if label in _SOURCE_LABELS:
         return True  # source identifiers such as git:http.proxy, file:.gitconfig
+    if _ps_env_ref_is_safe(token) or _ps_cert_path_is_safe(token):
+        return True
     if _is_windows_drive_path(token):
         return True
     if _FINGERPRINT_RE.match(token) or _TIMESTAMP_RE.match(token) or _TIME_RE.match(token):
@@ -579,8 +664,8 @@ def _redact_bare_token(token: str) -> str:
     if "@" not in token:
         if _bare_colon_token_is_safe(token):
             return prefix + token
-        _register_bare_credentials(token)
-        return prefix + MASK
+        masked = _mask_powershell_like_or_bare(token)
+        return prefix + masked
     if ":" not in token.split("@", 1)[0] and ":" not in token:
         return prefix + token
     if _is_windows_drive_path(token):

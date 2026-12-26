@@ -198,6 +198,14 @@ def _summary(report: Dict[str, Any]) -> List[str]:
         else:
             dec = routing["decisions"][0]["decision"] if routing["decisions"] else "-"
             lines.append("All clients agree: %s." % dec)
+    tun_adapters = report.get("tun_adapters") or []
+    if tun_adapters:
+        names = ", ".join(str(a.get("name") or "") for a in tun_adapters if isinstance(a, dict) and a.get("name"))
+        if names:
+            lines.append(
+                "Active TUN/VPN adapter detected (%s): traffic may be intercepted at the NIC/OS layer; "
+                "'direct' applies to configuration-level routing only." % names
+            )
     cw = report["ca_stores"].get("warnings", [])
     if cw:
         lines.append("%d CA/TLS security warning(s)." % len(cw))
@@ -468,6 +476,14 @@ def diagnose(url: Optional[str], offline: bool, timeout: float,
             "divergence": r["divergence"],
             "groups": r["groups"],
         }
+        tun_adapters = scan.get("tun_adapters") or []
+        if tun_adapters:
+            names = ", ".join(str(a.get("name") or "") for a in tun_adapters if isinstance(a, dict) and a.get("name"))
+            if names:
+                routing["tun_notice"] = (
+                    "Active TUN/VPN adapter detected (%s): traffic may be intercepted at the NIC/OS layer; "
+                    "'direct' applies to configuration-level routing only." % names
+                )
     conflicts = list(scan["conflicts"])
     conflicts.extend(_windows_compat_findings(scan, env, url, conflicts))
 
@@ -494,6 +510,7 @@ def diagnose(url: Optional[str], offline: bool, timeout: float,
         "offline": offline,
         "platform": scan["platform"],
         "wsl": scan["wsl"],
+        "tun_adapters": scan.get("tun_adapters") or [],
         "target": routing["target"] if routing else None,
         "summary": [],
         "proxy_sources": {

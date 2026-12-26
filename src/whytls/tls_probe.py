@@ -11,10 +11,12 @@ import base64
 import datetime as _dt
 import hashlib
 import os
+import platform
 import re
 import socket
 import ssl
-from typing import Dict, List, Optional, Tuple
+import sys
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import unquote, urlsplit
 
 from .redact import redact_text, register_secret
@@ -412,21 +414,59 @@ def describe_cert(der: bytes) -> Dict[str, object]:
     }
 
 
-def _chain_ders(ssock: ssl.SSLSocket, leaf: Optional[bytes]) -> List[bytes]:
+def _extract_chain_attr(ssock: ssl.SSLSocket, attr: str) -> List[bytes]:
     ders: List[bytes] = []
-    if hasattr(ssock, "get_unverified_chain"):
-        try:
-            chain = ssock.get_unverified_chain() or []
-            for c in chain:
-                if isinstance(c, (bytes, bytearray)):
-                    ders.append(bytes(c))
-                elif hasattr(c, "public_bytes"):
-                    ders.append(c.public_bytes())
-        except Exception:
-            ders = []
-    if not ders and leaf:
-        ders = [leaf]
+    fn = getattr(ssock, attr, None)
+    if fn is None:
+        return ders
+    try:
+        chain = fn() or []
+        for c in chain:
+            if isinstance(c, (bytes, bytearray)):
+                ders.append(bytes(c))
+            elif hasattr(c, "public_bytes"):
+                ders.append(c.public_bytes())
+    except Exception:
+        return []
     return ders
+
+
+def _chain_ders(ssock: ssl.SSLSocket, leaf: Optional[bytes]) -> Tuple[List[bytes], bool]:
+    """Return (der_list, chain_complete).
+
+    Python 3.13+ exposes the full server-sent peer chain via
+    get_unverified_chain() / get_verified_chain(). Older Python versions
+    only return the leaf certificate from getpeercert(binary_form=True).
+    """
+    has_chain_api = hasattr(ssock, "get_unverified_chain") or hasattr(ssock, "get_verified_chain")
+    ders = _extract_chain_attr(ssock, "get_unverified_chain")
+    if not ders:
+        ders = _extract_chain_attr(ssock, "get_verified_chain")
+    if ders:
+        return ders, True
+    if leaf:
+        return [leaf], has_chain_api
+    return [], has_chain_api
+
+
+def _call_windows_cert_verifier(
+    leaf_der: bytes,
+    intermediates_der: Sequence[bytes],
+    hostname: str,
+) -> Optional[Dict[str, Any]]:
+    """Invoke read-only Windows CryptoAPI chain verification if available."""
+    try:
+        from . import windows as _win_mod
+    except ImportError:
+        return None
+    fn = getattr(_win_mod, "verify_cert_chain_windows", None)
+    if fn is None:
+        return None
+    try:
+        res = fn(leaf_der, list(intermediates_der), hostname)
+    except Exception:
+        return None
+    return res if isinstance(res, dict) else None
 
 
 def _classify_verify_error(exc: BaseException) -> Tuple[str, str]:
@@ -471,8 +511,40 @@ def _handshake(host: str, port: int, proxy: Optional[str], timeout: float,
         raise
 
 
-def verify_against(host: str, port: int, proxy: Optional[str], timeout: float,
-                   candidate: Dict[str, object]) -> Dict[str, object]:
+_WIN_AUTHROOT_UNKNOWN_REASON = (
+    "Windows loads root CAs on demand (authroot) and local ROOT store enumeration is "
+    "incomplete; cannot confirm trust without Windows CryptoAPI chain verification"
+)
+
+
+def _is_windows() -> bool:
+    return sys.platform == "win32" or platform.system() == "Windows"
+
+
+def _is_windows_system_candidate(candidate: Dict[str, object]) -> bool:
+    if candidate.get("windows_store"):
+        return True
+    if not _is_windows():
+        return False
+    runtime = str(candidate.get("runtime") or "").lower()
+    store = str(candidate.get("store") or "").lower()
+    if runtime == "system/browser":
+        return True
+    if runtime == "git" and "schannel" in store:
+        return True
+    return False
+
+
+def verify_against(
+    host: str,
+    port: int,
+    proxy: Optional[str],
+    timeout: float,
+    candidate: Dict[str, object],
+    *,
+    peer_ders: Optional[Sequence[bytes]] = None,
+    win_verify_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, object]:
     runtime = candidate["runtime"]
     store = candidate["store"]
     kind = str(candidate["kind"])
@@ -483,6 +555,28 @@ def verify_against(host: str, port: int, proxy: Optional[str], timeout: float,
         result["verdict"] = "warning"
         result["reason"] = "certificate verification is disabled for this runtime (%s)" % store
         return result
+
+    is_win_sys = _is_windows_system_candidate(candidate)
+    if is_win_sys and _is_windows():
+        wres = win_verify_result
+        if wres is None and peer_ders:
+            wres = _call_windows_cert_verifier(peer_ders[0], list(peer_ders[1:]), host)
+        if isinstance(wres, dict):
+            wverdict = str(wres.get("verdict") or "").lower()
+            wreason = str(wres.get("reason") or "").strip()
+            if wverdict == "trusted":
+                result["verdict"] = "trusted"
+                result["reason"] = wreason or ("chain verified via Windows CryptoAPI (%s)" % store)
+                return result
+            if wverdict == "untrusted":
+                result["verdict"] = "untrusted"
+                result["reason"] = wreason or "Windows CryptoAPI rejected the certificate chain"
+                return result
+            if wverdict == "unknown":
+                result["verdict"] = "unknown"
+                result["reason"] = wreason or _WIN_AUTHROOT_UNKNOWN_REASON
+                return result
+
     try:
         ctx = _context_for(kind, list(candidate.get("paths") or []))
     except (FileNotFoundError, ssl.SSLError, OSError) as exc:
@@ -496,6 +590,22 @@ def verify_against(host: str, port: int, proxy: Optional[str], timeout: float,
         result["reason"] = "chain verified against %s" % store
     except ssl.SSLCertVerificationError as exc:
         code, why = _classify_verify_error(exc)
+        if _is_windows() and kind == "default" and code == "unknown-issuer":
+            wres = win_verify_result
+            if wres is None and peer_ders:
+                wres = _call_windows_cert_verifier(peer_ders[0], list(peer_ders[1:]), host)
+            wverdict = str((wres or {}).get("verdict") or "").lower()
+            wreason = str((wres or {}).get("reason") or "").strip()
+            if wverdict == "trusted":
+                result["verdict"] = "trusted"
+                result["reason"] = wreason or (
+                    "chain verified via Windows CryptoAPI (local ssl.enum_certificates ROOT cache is partial)"
+                )
+                return result
+            if wverdict != "untrusted":
+                result["verdict"] = "unknown"
+                result["reason"] = wreason or _WIN_AUTHROOT_UNKNOWN_REASON
+                return result
         result["verdict"] = "untrusted"
         result["reason"] = why
         result["error_code"] = code
@@ -542,7 +652,7 @@ def probe(host: str, port: int, proxy: Optional[str], timeout: float,
             raise
         with ssock:
             leaf = ssock.getpeercert(binary_form=True)
-            ders = _chain_ders(ssock, leaf)
+            ders, chain_complete = _chain_ders(ssock, leaf)
             out["tls_version"] = ssock.version()
             cipher = ssock.cipher()
             out["cipher"] = cipher[0] if cipher else None
@@ -560,6 +670,17 @@ def probe(host: str, port: int, proxy: Optional[str], timeout: float,
         out["error"] = {"stage": "connect", "message": "connection error: %s" % (exc.strerror or exc)}
         return out
 
+    win_verify_result: Optional[Dict[str, Any]] = None
+    if _is_windows() and ders:
+        win_verify_result = _call_windows_cert_verifier(ders[0], ders[1:], host)
+        if isinstance(win_verify_result, dict):
+            win_chain = win_verify_result.get("chain_ders")
+            if isinstance(win_chain, (list, tuple)) and len(win_chain) > len(ders):
+                cleaned = [bytes(c) for c in win_chain if isinstance(c, (bytes, bytearray)) and c]
+                if len(cleaned) > len(ders):
+                    ders = cleaned
+                    chain_complete = True
+
     chain = []
     for der in ders:
         try:
@@ -568,18 +689,39 @@ def probe(host: str, port: int, proxy: Optional[str], timeout: float,
             chain.append({"error": "unable to parse certificate: %s" % exc.__class__.__name__})
     out["chain"] = chain
     out["certificate"] = chain[0] if chain else None
+    out["chain_complete"] = chain_complete
 
     leaf_info = out["certificate"] or {}
+    leaf_only = len(chain) == 1 and not leaf_info.get("self_signed")
+    out["leaf_only"] = leaf_only
     issuer_text = " ".join(str(leaf_info.get(k) or "") for k in ("issuer", "subject")).lower()
     if any(h in issuer_text for h in MITM_HINTS):
         out["notes"].append("Certificate issuer/subject contains a name commonly used by TLS-inspecting "
                             "proxies or antivirus software; traffic may be intercepted.")
     if leaf_info.get("self_signed"):
         out["notes"].append("Leaf certificate is self-signed.")
+    elif leaf_only:
+        if not chain_complete:
+            out["notes"].append("Only the leaf certificate was captured (Python <3.13 stdlib does not expose "
+                                "peer intermediate certificates).")
+        else:
+            out["notes"].append("Only the leaf certificate was presented by the server (no intermediate "
+                                "certificates in the handshake chain).")
     if leaf_info.get("expired"):
         out["notes"].append("Leaf certificate is expired.")
 
-    trust = [verify_against(host, port, proxy, timeout, c) for c in candidates]
+    trust = [
+        verify_against(
+            host,
+            port,
+            proxy,
+            timeout,
+            c,
+            peer_ders=ders,
+            win_verify_result=win_verify_result,
+        )
+        for c in candidates
+    ]
     out["trust"] = trust
     verdicts = {t["runtime"]: t["verdict"] for t in trust}
     if verdicts.get("system/browser") == "trusted" and any(

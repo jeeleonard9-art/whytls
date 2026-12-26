@@ -100,3 +100,124 @@ jobs:
           name: whytls-windows-example-output
           path: whytls-windows-output.txt
           retention-days: 30
+
+      - name: Windows real online trust assertion (example.com)
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          import json
+          import subprocess
+          import sys
+
+          proc = subprocess.run(
+              ["whytls", "--version"],
+              capture_output=True,
+              text=True,
+              encoding="utf-8",
+              errors="replace",
+          )
+          sys.stdout.write(proc.stdout)
+          sys.stderr.write(proc.stderr)
+          if proc.returncode != 0:
+              sys.exit("whytls --version exited with %d" % proc.returncode)
+          version = proc.stdout.strip()
+          if version != "whytls 0.1.2":
+              sys.exit("expected 'whytls 0.1.2' from --version, got %r" % version)
+          print("version OK:", version)
+
+          proc = subprocess.run(
+              ["whytls", "https://example.com", "--json"],
+              capture_output=True,
+              text=True,
+              encoding="utf-8",
+              errors="replace",
+          )
+          sys.stderr.write(proc.stderr)
+          if proc.returncode != 0:
+              sys.stdout.write(proc.stdout)
+              sys.exit("whytls https://example.com --json exited with %d" % proc.returncode)
+          data = json.loads(proc.stdout)
+          tls = data.get("tls") or {}
+          if tls.get("success") is not True:
+              sys.exit("TLS handshake with example.com did not succeed: %r" % (tls.get("error"),))
+          chain_length = len(tls.get("chain") or [])
+          trust = {t.get("runtime"): t for t in tls.get("trust") or []}
+          failures = []
+          for runtime in ("system/browser", "python/ssl", "git"):
+              item = trust.get(runtime)
+              if item is None:
+                  print("%-15s MISSING (chain_length=%d)" % (runtime, chain_length))
+                  failures.append("%s missing from tls.trust" % runtime)
+                  continue
+              print("%-15s verdict=%s chain_length=%d reason=%s" % (
+                  runtime, item.get("verdict"), chain_length, item.get("reason")))
+              if item.get("verdict") == "untrusted":
+                  failures.append("%s verdict is untrusted: %s" % (runtime, item.get("reason")))
+          if failures:
+              sys.exit("online trust assertion failed: " + "; ".join(failures))
+          print("online trust assertion OK on", sys.platform)
+
+      - name: Windows real local self-signed certificate is untrusted
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
+          from tls_helpers import TLSServer, make_self_signed
+
+          cert_pem, key_pem = make_self_signed("127.0.0.1")
+          with tempfile.TemporaryDirectory() as tmp:
+              server = TLSServer(cert_pem, key_pem, Path(tmp))
+              try:
+                  url = "https://127.0.0.1:%d" % server.port
+                  proc = subprocess.run(
+                      ["whytls", url, "--strict", "--json"],
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                      errors="replace",
+                  )
+                  strict_code = proc.returncode
+                  plain = subprocess.run(
+                      ["whytls", url, "--json"],
+                      capture_output=True,
+                      text=True,
+                      encoding="utf-8",
+                      errors="replace",
+                  )
+              finally:
+                  server.close()
+
+          sys.stderr.write(proc.stderr)
+          if plain.returncode != 0:
+              sys.stdout.write(plain.stdout)
+              sys.exit("whytls <self-signed> --json exited with %d" % plain.returncode)
+          data = json.loads(proc.stdout)
+          tls = data.get("tls") or {}
+          if tls.get("success") is not True:
+              sys.exit("TLS handshake with local self-signed server failed: %r" % (tls.get("error"),))
+          chain_length = len(tls.get("chain") or [])
+          trust = {t.get("runtime"): t for t in tls.get("trust") or []}
+          failures = []
+          for runtime in ("system/browser", "python/ssl", "git"):
+              item = trust.get(runtime)
+              if item is None:
+                  failures.append("%s missing from tls.trust" % runtime)
+                  print("%-15s MISSING" % runtime)
+                  continue
+              print("%-15s verdict=%s chain_length=%d reason=%s" % (
+                  runtime, item.get("verdict"), chain_length, item.get("reason")))
+              if item.get("verdict") != "untrusted":
+                  failures.append("%s verdict is %r, expected 'untrusted'" % (runtime, item.get("verdict")))
+          print("--strict exit code:", strict_code)
+          if strict_code != 3:
+              failures.append("whytls --strict exited with %d, expected 3" % strict_code)
+          if failures:
+              sys.exit("self-signed assertion failed: " + "; ".join(failures))
+          print("self-signed untrusted assertion OK on", sys.platform)

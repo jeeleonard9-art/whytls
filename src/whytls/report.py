@@ -31,7 +31,7 @@ class Style:
         return {"error": "31", "warning": "33", "info": "36"}.get(level, "0")
 
     def verdict(self, v: str) -> str:
-        code = {"trusted": "32", "untrusted": "31", "warning": "33", "skipped": "90",
+        code = {"trusted": "32", "untrusted": "31", "unknown": "33", "warning": "33", "skipped": "90",
                 "proxy": "35", "direct": "34"}.get(v, "0")
         return self.paint(v, code)
 
@@ -286,6 +286,15 @@ def render_text(report: Dict[str, Any], color: bool = False, width: Optional[int
         else:
             same = routing["decisions"][0]["decision"] if routing["decisions"] else "-"
             emit("  All evaluated clients agree: %s" % same, "  ")
+    tun_adapters = report.get("tun_adapters") or []
+    if tun_adapters:
+        names = ", ".join(str(a.get("name") or "") for a in tun_adapters if isinstance(a, dict) and a.get("name"))
+        if names:
+            emit(
+                "  note: Active TUN/VPN adapter detected (%s): traffic may be intercepted at the "
+                "NIC/OS layer; 'direct' applies to configuration-level routing only." % names,
+                "    ",
+            )
     emit("")
 
     # CA
@@ -361,7 +370,18 @@ def render_text(report: Dict[str, Any], color: bool = False, width: Optional[int
             ["Valid until", cert.get("not_after")],
             ["SHA-256", cert.get("sha256")],
             ["Self-signed", cert.get("self_signed")],
-            ["Chain length", len(tls.get("chain", []))],
+            [
+                "Chain length",
+                (
+                    "1 (leaf-only; Python <3.13 stdlib does not expose peer chain)"
+                    if len(tls.get("chain", [])) == 1 and tls.get("chain_complete") is False
+                    else (
+                        "1 (leaf-only; server presented only the leaf certificate)"
+                        if len(tls.get("chain", [])) == 1 and tls.get("leaf_only")
+                        else len(tls.get("chain", []))
+                    )
+                ),
+            ],
         ]
         out.append(table(["Certificate", "Value"], rows, width))
         if len(tls.get("chain", [])) > 1:

@@ -51,3 +51,14 @@ class RouteDecision:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+@dataclass
+class TunAdapter:
+    """An active TUN/VPN virtual network adapter discovered read-only."""
+
+    name: str
+    description: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)

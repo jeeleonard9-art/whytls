@@ -11,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
@@ -709,18 +710,21 @@ def detect_conflicts(entries: List[ProxyEntry], env: Dict[str, str],
     # 3. loopback / WSL pitfalls
     if wsl is None:
         wsl = is_wsl(env) if system == "Linux" else False
-    loop_seen = set()
+    wsl_loop_seen = set()
+    # Non-WSL loopback proxies are deduplicated by normalized (host, port)
+    # so WinINET http/https/ftp pointing at the same 127.0.0.1:7897 emit 1 finding.
+    loop_groups: Dict[Tuple[str, Optional[int]], List[ProxyEntry]] = {}
     for e in entries:
         if e.kind not in ("proxy",) or not e.value:
             continue
         n = normalize_proxy(e.value)
         if not n or not is_loopback_host(n[1]):
             continue
-        key = (e.source, e.name, n[1], n[2])
-        if key in loop_seen:
-            continue
-        loop_seen.add(key)
         if wsl:
+            key = (e.source, e.name, n[1], n[2])
+            if key in wsl_loop_seen:
+                continue
+            wsl_loop_seen.add(key)
             findings.append(Finding(
                 "warning", "wsl-loopback-proxy",
                 "%s (%s) points to loopback %s inside WSL2: 127.0.0.1/localhost is the Linux VM, not the Windows "
@@ -729,12 +733,46 @@ def detect_conflicts(entries: List[ProxyEntry], env: Dict[str, str],
                 ["%s:%s" % (e.source, e.name)],
             ))
         else:
-            findings.append(Finding(
-                "info", "loopback-proxy",
+            ep_key = (n[1].lower(), n[2])
+            loop_groups.setdefault(ep_key, []).append(e)
+
+    for (lhost, lport), group in loop_groups.items():
+        host_disp = "[%s]" % lhost if ":" in lhost else lhost
+        endpoint_disp = "%s:%d" % (host_disp, lport) if lport is not None else host_disp
+        sources: List[str] = []
+        seen_src = set()
+        wininet_protos: List[str] = []
+        other_labels: List[str] = []
+        for e in group:
+            src_id = "%s:%s" % (e.source, e.name)
+            if src_id not in seen_src:
+                seen_src.add(src_id)
+                sources.append(src_id)
+                m_win = re.match(r"^ProxyServer\[([^\]]+)\]$", e.name) if e.source == "os" else None
+                if m_win:
+                    proto = m_win.group(1)
+                    if proto not in wininet_protos:
+                        wininet_protos.append(proto)
+                else:
+                    other_labels.append("%s (%s)" % (e.name, e.source))
+        if len(sources) == 1 and not wininet_protos:
+            e0 = group[0]
+            msg = (
                 "%s (%s) uses loopback proxy %s; this only works if the proxy listens in the same network "
-                "namespace (breaks inside containers, WSL2 NAT mode, or remote shells)." % (e.name, e.source, n[1]),
-                ["%s:%s" % (e.source, e.name)],
-            ))
+                "namespace (breaks inside containers, WSL2 NAT mode, or remote shells)."
+                % (e0.name, e0.source, endpoint_disp)
+            )
+        else:
+            parts: List[str] = []
+            if wininet_protos:
+                parts.append("%s via WinINET" % ", ".join(wininet_protos))
+            parts.extend(other_labels)
+            msg = (
+                "Proxy points to loopback %s (%s); this only works if the proxy listens in the same network "
+                "namespace (breaks inside containers, WSL2 NAT mode, or remote shells)."
+                % (endpoint_disp, "; ".join(parts))
+            )
+        findings.append(Finding("info", "loopback-proxy", msg, sources))
 
     # 4. disabled verification is reported by ca_stores; PAC note here
     for e in entries:
@@ -746,6 +784,90 @@ def detect_conflicts(entries: List[ProxyEntry], env: Dict[str, str],
                 ["%s:%s" % (e.source, e.name)],
             ))
     return findings
+
+
+# --------------------------------------------------------------------------
+# Read-only TUN / VPN virtual adapter detection
+# --------------------------------------------------------------------------
+
+_LINUX_TUN_PREFIXES = (
+    "tun", "utun", "wg", "meta", "clash", "sing-box", "singbox", "mihomo", "tailscale", "zt",
+)
+_DARWIN_TUN_RE = re.compile(r"^(?:utun\d+|wg\d+|clash\w*|mihomo\w*|sing-?box\w*)$", re.IGNORECASE)
+
+
+def _detect_linux_tun_adapters(sys_net_dir: str = "/sys/class/net") -> List[Dict[str, str]]:
+    """Read-only inspection of /sys/class/net for active TUN/VPN interfaces."""
+    try:
+        names = sorted(os.listdir(sys_net_dir))
+    except OSError:
+        return []
+    found: List[Dict[str, str]] = []
+    for iface in names:
+        low = iface.lower()
+        if low == "lo" or not any(low.startswith(p) for p in _LINUX_TUN_PREFIXES):
+            continue
+        state_path = os.path.join(sys_net_dir, iface, "operstate")
+        state = (_read_text(state_path) or "").strip().lower()
+        if state not in ("up", "unknown"):
+            continue
+        flags_text = (_read_text(os.path.join(sys_net_dir, iface, "flags")) or "").strip()
+        if flags_text:
+            try:
+                if (int(flags_text, 0) & 0x1) == 0:  # IFF_UP not set
+                    continue
+            except ValueError:
+                pass
+        found.append({"name": iface, "description": "Linux TUN/VPN interface"})
+    return found
+
+
+def _detect_darwin_tun_adapters() -> List[Dict[str, str]]:
+    """Read-only inspection of macOS interfaces via socket.if_nameindex() (no sockets/subprocesses)."""
+    if not hasattr(socket, "if_nameindex"):
+        return []
+    try:
+        ifaces = socket.if_nameindex()
+    except OSError:
+        return []
+    found: List[Dict[str, str]] = []
+    # macOS always creates idle utun0..utun2 for Apple system services; only
+    # flag explicit VPN/TUN interface names without opening any socket.
+    explicit_prefixes = ("wg", "clash", "mihomo", "sing-box", "singbox", "tailscale", "zt")
+    for _idx, name in sorted(ifaces, key=lambda item: item[1]):
+        low = name.lower()
+        if any(low.startswith(p) for p in explicit_prefixes):
+            found.append({"name": name, "description": "macOS TUN/VPN interface"})
+    return found
+
+def detect_tun_adapters(system: Optional[str] = None, runner: Runner = run_command) -> List[Dict[str, str]]:
+    """Detect active TUN/VPN virtual adapters strictly read-only."""
+    sys_name = system or platform.system()
+    if sys_name == "Windows" or (system is None and sys.platform == "win32"):
+        try:
+            from . import windows as _win_mod
+        except ImportError:
+            return []
+        fn = getattr(_win_mod, "detect_windows_tun_adapters", None)
+        if fn is None:
+            return []
+        try:
+            raw = fn() or []
+        except Exception:
+            return []
+        adapters: List[Dict[str, str]] = []
+        for item in raw:
+            if isinstance(item, dict) and item.get("name"):
+                adapters.append({
+                    "name": str(item["name"]),
+                    "description": str(item.get("description") or "Windows TUN/VPN adapter"),
+                })
+        return adapters
+    if sys_name == "Linux":
+        return _detect_linux_tun_adapters()
+    if sys_name == "Darwin":
+        return _detect_darwin_tun_adapters()
+    return []
 
 
 def scan_all(env: Optional[Dict[str, str]] = None, home: Optional[str] = None, cwd: Optional[str] = None,
@@ -779,4 +901,5 @@ def scan_all(env: Optional[Dict[str, str]] = None, home: Optional[str] = None, c
         "pip_effective": pip_eff,
         "platform": system,
         "wsl": is_wsl(env) if system == "Linux" else False,
+        "tun_adapters": detect_tun_adapters(system=system, runner=runner),
     }
