@@ -43,8 +43,14 @@ def run_cli(argv):
 
 
 def configure_conflict(monkeypatch):
-    monkeypatch.setenv("HTTPS_PROXY", "http://proxy-a.example:8080")
-    monkeypatch.setenv("https_proxy", "http://proxy-b.example:8080")
+    """Trigger a warning that exists on Windows, Linux and macOS.
+
+    Do not set both HTTPS_PROXY and https_proxy: Windows os.environ is
+    case-insensitive, so the second assignment overwrites the first and
+    never produces env-case-conflict. NODE_TLS_REJECT_UNAUTHORIZED=0 is a
+    CA/TLS warning on every platform and makes --strict/--check exit 3.
+    """
+    monkeypatch.setenv("NODE_TLS_REJECT_UNAUTHORIZED", "0")
 
 
 def configure_divergence(monkeypatch):

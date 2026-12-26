@@ -214,17 +214,50 @@ def _assert_fixes_in_outputs(label, text, data):
         assert frag not in text
 
 
+def test_suggested_fix_for_env_case_conflict_from_explicit_env(isolated_home):
+    """env-case-conflict needs both casings in one mapping.
+
+    A plain dict can hold HTTPS_PROXY and https_proxy together on Windows,
+    unlike os.environ, which is case-insensitive there.
+    """
+    from whytls.report import build_json
+
+    env = {
+        "HTTPS_PROXY": "http://alice:s3cr3t@proxy-a.example:8080",
+        "https_proxy": "http://alice:s3cr3t@proxy-b.example:8080",
+    }
+    report = diagnose(None, True, 1.0, env=env)
+    conflicts = report["proxy_sources"]["conflicts"]
+    codes = [c["code"] for c in conflicts]
+    assert "env-case-conflict" in codes, codes
+    case_fixes = [c.get("suggested_fix") or "" for c in conflicts if c["code"] == "env-case-conflict"]
+    assert case_fixes and all(fix.strip() for fix in case_fixes), case_fixes
+    fix_text = "\n".join(case_fixes)
+    assert_readonly_fix("env-case-conflict", fix_text)
+    # The generator emits one platform-specific recommendation.
+    if platform.system() == "Windows":
+        assert "$env:" in fix_text, fix_text
+    else:
+        assert "unset " in fix_text or "export " in fix_text, fix_text
+    text = render_text(report, color=False)
+    raw = build_json(report)
+    data = json.loads(raw)
+    _assert_fixes_in_outputs("env-case-conflict", text, data)
+    for frag in SECRET_FRAGMENTS:
+        assert frag not in text and frag not in raw and frag not in fix_text
+
+
 def test_suggested_fix_for_proxy_conflict(isolated_home, monkeypatch):
-    monkeypatch.setenv("HTTPS_PROXY", "http://alice:s3cr3t@proxy-a.example:8080")
-    monkeypatch.setenv("https_proxy", "http://alice:s3cr3t@proxy-b.example:8080")
+    """CLI text and JSON suggested fixes for a warning that occurs on every OS."""
+    monkeypatch.setenv("NODE_TLS_REJECT_UNAUTHORIZED", "0")
     code, text, err = run_cli(["--offline", "--no-color"])
     assert code == 0
     assert "Traceback" not in err
     code_j, raw, err_j = run_cli(["--offline", "--json"])
     assert code_j == 0
     data = json.loads(raw)
-    codes = [c["code"] for c in data["proxy_sources"]["conflicts"]]
-    assert "env-case-conflict" in codes
+    codes = [w["code"] for w in data["ca_stores"].get("warnings", [])]
+    assert "node-tls-reject-unauthorized" in codes, codes
     _assert_fixes_in_outputs("proxy conflict", text, data)
     for frag in SECRET_FRAGMENTS:
         assert frag not in text and frag not in raw
