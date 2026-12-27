@@ -4,6 +4,7 @@
 
 <p>
   <a href="https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml"><img src="https://github.com/jeeleonard9-art/whytls/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://pypi.org/project/whytls/"><img src="https://img.shields.io/pypi/v/whytls" alt="PyPI version" /></a>
   <a href="https://github.com/jeeleonard9-art/whytls/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white" alt="Python 3.9+" /></a>
   <a href="https://github.com/jeeleonard9-art/whytls/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Platforms: Windows, Linux, macOS" />
@@ -35,10 +36,10 @@
 ## Quick Start
 
 ```bash
-pip install git+https://github.com/jeeleonard9-art/whytls.git@v0.1.2
+pip install whytls
 ```
 
-Not on PyPI yet — installs the v0.1.2 tag directly from GitHub. Requires Python 3.9+; dependencies: `cryptography`, `certifi`.
+Requires Python 3.9+; dependencies: `cryptography>=3.4`, `certifi`. Or run `uvx whytls --offline`, or install the latest main branch with `pip install git+https://github.com/jeeleonard9-art/whytls.git`.
 
 ```bash
 whytls https://example.com         # diagnose a failing HTTPS URL
@@ -82,7 +83,7 @@ whytls https://pypi.org
 
 - **Side by side:** proxy sources, routing decisions, CA trust sources, and a per-runtime TLS trust verdict in one report, including TLS probes through SOCKS5/SOCKS5H proxies.
 - **Per-client `NO_PROXY`:** applies the parsing rules of curl, git, python/requests, and node/npm, and flags clients that disagree.
-- **Windows support:** reads the WinINET proxy and `<local>` overrides, the Windows `ROOT` store, Git `schannel` vs `openssl`, and flags WSL2 loopback proxy traps.
+- **Windows support:** reads the WinINET proxy and `<local>` overrides, verifies certificate chains with native CryptoAPI/Schannel, detects TUN/VPN virtual adapters, and flags WSL2 loopback proxy traps.
 - **Safe by default:** never changes configuration, sends no telemetry, and masks proxy credentials in every output.
 - **Suggested fixes:** on conflicts, warnings, or untrusted certificates, prints a one-line, copyable command for PowerShell or bash, without applying it.
 
@@ -94,7 +95,7 @@ whytls https://pypi.org
 | **whytls** | Proxy, `NO_PROXY`, and CA trust decisions for curl, git, pip/Python, and Node/npm, side by side. |
 
 `proxydoc` focuses on proxy and TUN split-brain, Network Doctor on general connectivity, and Corporate Network Doctor and `ssl-configure-scripts` on configuring tools. whytls explains why clients disagree, without changing anything.
-[Detailed comparison with other tools](./docs/COMPARISON.md)
+[Detailed comparison with other tools](https://github.com/jeeleonard9-art/whytls/blob/main/docs/COMPARISON.md)
 
 ## Real Output
 
@@ -185,7 +186,7 @@ whytls is read-only: it never modifies configuration and sends no telemetry.
 
 </details>
 
-[Full machine-readable JSON example](./docs/examples/output.json)
+[Full machine-readable JSON example](https://github.com/jeeleonard9-art/whytls/blob/main/docs/examples/output.json)
 
 ## Support Matrix & CLI Reference
 
@@ -195,7 +196,7 @@ whytls is read-only: it never modifies configuration and sends no telemetry.
 | curl | Environment | libcurl semantics | OS / `CURL_CA_BUNDLE` | Via system/Git |
 | Git | Environment, `http.proxy` | libcurl semantics | `http.sslBackend`, `http.sslCAInfo` | Yes |
 | pip / Python | Environment, pip `proxy` | Python semantics | certifi, `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE` | Yes |
-| Node.js / npm | Environment, npm proxy | npm semantics | Built-in bundle, `NODE_EXTRA_CA_CERTS` | Yes |
+| Node.js / npm | Environment, npm proxy | npm semantics | Built-in bundle (approximated by certifi), `NODE_EXTRA_CA_CERTS` | Yes |
 
 TLS probe transports: direct, HTTP `CONNECT`, and SOCKS5/SOCKS5H (RFC 1928/1929; no-auth or username/password; `socks5://` resolves DNS locally, `socks5h://` remotely).
 
@@ -229,7 +230,7 @@ whytls [URL] [--offline] [--json] [--timeout SECONDS] [--strict|--check] [--no-c
 ## Privacy & Limitations
 
 - **Never modifies anything:** no configuration files, environment variables, registry keys, or certificate stores are written.
-- **Zero telemetry:** nothing is uploaded. Without `--offline`, the only network activity is a TLS handshake with the URL you name.
+- **Zero telemetry:** nothing is uploaded. In online mode, whytls performs a TLS handshake with the target; if a proxy is configured, it first sends an HTTP `CONNECT` or SOCKS5 connection setup request to the proxy. It never sends HTTP application requests.
 - **Redacted by default:** proxy credentials, tokens, API keys, and authorization headers are masked as `***` in text, JSON, and errors.
 - **Before sharing:** hostnames and file paths are not masked, so review a report before posting it.
 
@@ -237,7 +238,6 @@ whytls [URL] [--offline] [--json] [--timeout SECONDS] [--strict|--check] [--no-c
 
 - `socks4://` proxies are not supported by the TLS probe yet; use `socks5://` or `socks5h://`.
 - PAC URLs (`AutoConfigURL`) are detected and displayed, but PAC JavaScript is not executed.
-- Not on PyPI yet; install from the GitHub `v0.1.2` tag.
 - Intentionally non-mutating: whytls diagnoses and never fixes configuration.
 
 **Roadmap**
@@ -255,7 +255,7 @@ pip install -e ".[dev]"
 pytest -v
 ```
 
-805 tests passing on Python 3.9 and 3.13; GitHub Actions CI runs on Windows, Linux, and macOS (Python 3.9–3.12).
+812 tests passing on Python 3.9 and 3.13; GitHub Actions CI runs on Windows, Linux, and macOS (Python 3.9–3.12).
 
 ## Contributing
 
